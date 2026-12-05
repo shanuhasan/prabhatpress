@@ -6,25 +6,113 @@ use App\Models\Order;
 use App\Models\Customer;
 use App\Models\OrderItem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Validator;
 
 class CustomerController extends Controller
 {
+    private const SORTS = [
+        'latest' => ['id', 'desc'],
+        'name' => ['name', 'asc'],
+        'orders' => ['orders_count', 'desc'],
+        'business' => ['business', 'desc'],
+        'balance' => ['balance', 'desc'],
+        'last_order' => ['last_order_at', 'desc'],
+    ];
+
     public function index(Request $request)
     {
-        $customers = Customer::where('status', 1)->latest();
+        $sort = array_key_exists($request->get('sort'), self::SORTS) ? $request->get('sort') : 'latest';
+        $dir = in_array($request->get('dir'), ['asc', 'desc'], true) ? $request->get('dir') : self::SORTS[$sort][1];
 
-        if (!empty($request->get('keyword'))) {
-            $customers = $customers->where('name', 'like', '%' . $request->get('keyword') . '%');
-        }
+        $filtered = $this->customerQuery($request);
 
-        $customers = $customers->paginate(100);
+        $summary = DB::query()->fromSub($this->customerQuery($request), 's')
+            ->selectRaw('COUNT(*) as customers')
+            ->selectRaw('SUM(balance > 0) as due_customers')
+            ->selectRaw('COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) as total_due')
+            ->selectRaw('COALESCE(SUM(business), 0) as total_business')
+            ->first();
+
+        $customers = $filtered
+            ->orderBy(self::SORTS[$sort][0], $dir)
+            ->orderByDesc('id')
+            ->paginate(50)
+            ->withQueryString();
 
         return view('customer.index', [
-            'customers' => $customers
+            'customers' => $customers,
+            'summary' => $summary,
+            'sort' => $sort,
+            'dir' => $dir,
         ]);
+    }
+
+    /**
+     * Active customers with their order totals and balance, plus the list
+     * filters. Balance uses the same formula as the customer orders page:
+     * order totals - order discounts - payments - payment discounts.
+     */
+    private function customerQuery(Request $request)
+    {
+        $orders = fn($expr) => Order::selectRaw($expr)->whereColumn('orders.customer_id', 'customers.id');
+        $payments = fn($expr) => OrderItem::selectRaw($expr)->whereColumn('order_items.customer_id', 'customers.id');
+
+        $base = Customer::query()
+            ->where('customers.status', 1)
+            ->select('customers.*')
+            ->selectSub($orders('COUNT(*)'), 'orders_count')
+            ->selectSub($orders('COALESCE(SUM(total_amount), 0) - COALESCE(SUM(discount), 0)'), 'business')
+            ->selectSub($payments('COALESCE(SUM(amount), 0) + COALESCE(SUM(discount), 0)'), 'paid')
+            ->selectSub($orders('MAX(created_at)'), 'last_order_at')
+            ->selectSub(
+                $orders("SUM(status <> 'Delivered')"),
+                'open_orders'
+            );
+
+        $query = Customer::query()
+            ->fromSub($base, 'customers')
+            ->select('customers.*')
+            ->selectRaw('(business - paid) as balance');
+
+        if ($request->filled('keyword')) {
+            $kw = '%' . trim($request->get('keyword')) . '%';
+            $query->where(fn($q) => $q->where('name', 'like', $kw)
+                ->orWhere('company', 'like', $kw)
+                ->orWhere('phone', 'like', $kw)
+                ->orWhere('email', 'like', $kw)
+                ->orWhere('address', 'like', $kw));
+        }
+
+        switch ($request->get('balance')) {
+            case 'due':
+                $query->whereRaw('business - paid > 0');
+                break;
+            case 'advance':
+                $query->whereRaw('business - paid < 0');
+                break;
+            case 'clear':
+                $query->where('orders_count', '>', 0)->whereRaw('business - paid = 0');
+                break;
+            case 'no_orders':
+                $query->where('orders_count', 0);
+                break;
+        }
+
+        switch ($request->get('activity')) {
+            case '30':
+            case '90':
+            case '365':
+                $query->where('last_order_at', '>=', now()->subDays((int) $request->get('activity')));
+                break;
+            case 'inactive':
+                $query->where(fn($q) => $q->whereNull('last_order_at')->orWhere('last_order_at', '<', now()->subDays(90)));
+                break;
+        }
+
+        return $query;
     }
 
     public function create()
@@ -122,26 +210,62 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function orders($id)
+    public function orders($id, Request $request)
     {
-        $orders = Order::where('customer_id', $id)->paginate(100);
-        $data['orders'] = $orders;
-        $data['customerId'] = $id;
+        $customer = Customer::findOrFail($id);
 
-        //total order amount customer
-        $totalAmount = Order::where('customer_id', $id)->sum('total_amount');
-        $totalDiscount = Order::where('customer_id', $id)->sum('discount');
+        // account summary: always over all of this customer's orders
+        $totalAmount = (float) Order::where('customer_id', $id)->sum('total_amount');
+        $totalDiscount = (float) Order::where('customer_id', $id)->sum('discount');
+        $customerTotalPayment = (float) OrderItem::where('customer_id', $id)->sum('amount');
+        $customerTotalDiscount = (float) OrderItem::where('customer_id', $id)->sum('discount');
 
-        $customerTotalPayment = OrderItem::where('customer_id', $id)->sum('amount');
-        $customerTotalDiscount = OrderItem::where('customer_id', $id)->sum('discount');
-        $customerPayment = OrderItem::where('customer_id', $id)->get();
+        // orders list with filters
+        $filtered = fn() => Order::where('customer_id', $id)
+            ->when($request->filled('keyword'), function ($q) use ($request) {
+                $kw = '%' . trim($request->get('keyword')) . '%';
+                $q->where(fn($w) => $w->where('order_no', 'like', $kw)
+                    ->orWhere('particular', 'like', $kw)
+                    ->orWhere('order_book_no', 'like', $kw)
+                    ->orWhereHas('products', fn($p) => $p->where('particular', 'like', $kw)));
+            })
+            ->when($request->filled('status'), fn($q) => $q->where('status', $request->get('status')))
+            ->when($request->filled('from_date'), fn($q) => $q->whereDate('created_at', '>=', $this->filterDate($request->get('from_date'))))
+            ->when($request->filled('to_date'), fn($q) => $q->whereDate('created_at', '<=', $this->filterDate($request->get('to_date'))));
 
-        $data['totalAmount'] = $totalAmount;
-        $data['totalDiscount'] = $totalDiscount;
-        $data['customerTotalPayment'] = $customerTotalPayment;
-        $data['customerTotalDiscount'] = $customerTotalDiscount;
-        $data['customerPayment'] = $customerPayment;
-        return view('customer.orders', $data);
+        $orders = $filtered()->with('products')
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(50)->withQueryString();
+
+        $filteredTotals = $filtered()
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(qty), 0) as total_qty')
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total_amount')
+            ->first();
+
+        $statusCounts = Order::where('customer_id', $id)
+            ->selectRaw('status, COUNT(*) as c')->groupBy('status')->pluck('c', 'status');
+
+        return view('customer.orders', [
+            'customer' => $customer,
+            'customerId' => $customer->id,
+            'orders' => $orders,
+            'filteredTotals' => $filteredTotals,
+            'statusCounts' => $statusCounts,
+            'totalAmount' => $totalAmount,
+            'totalDiscount' => $totalDiscount,
+            'customerTotalPayment' => $customerTotalPayment,
+            'customerTotalDiscount' => $customerTotalDiscount,
+            'customerPayment' => OrderItem::where('customer_id', $id)->orderByDesc('created_at')->orderByDesc('id')->get(),
+        ]);
+    }
+
+    private function filterDate($value): string
+    {
+        try {
+            return \Carbon\Carbon::parse($value)->toDateString();
+        } catch (\Throwable $e) {
+            return now()->toDateString();
+        }
     }
 
     public function orderCreate($id)
@@ -231,27 +355,37 @@ class CustomerController extends Controller
     public function orderPayment(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            // 'amount'=>'required|numeric',
-            'payment_method' => 'required',
+            'customer_id' => 'required|exists:customers,id',
+            'amount' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'payment_method' => 'required|in:Cash,Online',
+            'in_account' => 'required_if:payment_method,Online|nullable|exists:users,id',
+        ], [
+            'in_account.required_if' => 'Select the account the online payment came into.',
         ]);
 
-        if ($validator->passes()) {
-            if ((!empty($request->amount) && $request->amount > 0) || (!empty($request->discount) && $request->discount > 0)) {
-                $model = new OrderItem();
-                $model->customer_id = $request->customer_id;
-                $model->amount = $request->amount;
-                $model->payment_method = $request->payment_method;
-                $model->discount = $request->discount;
-                if ($request->payment_method == 'Online') {
-                    $model->in_account = $request->in_account;
-                }
-                $model->updated_by = Auth::user()->id;
-                $model->save();
+        $validator->after(function ($v) use ($request) {
+            if ((float) $request->amount <= 0 && (float) $request->discount <= 0) {
+                $v->errors()->add('amount', 'Enter an amount or a discount.');
             }
-            return redirect()->back()->with('success', 'Payment updated successfully.');
-        } else {
-            return Redirect::back()->withErrors($validator);
+        });
+
+        if ($validator->fails()) {
+            return Redirect::back()->withErrors($validator)->withInput();
         }
+
+        $model = new OrderItem();
+        $model->customer_id = $request->customer_id;
+        $model->amount = (float) $request->amount;
+        $model->payment_method = $request->payment_method;
+        $model->discount = (float) $request->discount;
+        if ($request->payment_method == 'Online') {
+            $model->in_account = $request->in_account;
+        }
+        $model->updated_by = Auth::user()->id;
+        $model->save();
+
+        return redirect()->back()->with('success', 'Payment saved successfully.');
     }
 
     public function orderDelete($id, Request $request)
