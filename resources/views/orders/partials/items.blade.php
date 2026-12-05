@@ -34,7 +34,7 @@
         $selectedKey = \App\Models\Item::normalizeName($selected);
         foreach ($masterItems as $m) {
             $isSel = $selected !== null && $selected !== '' && \App\Models\Item::normalizeName($m->name) === $selectedKey;
-            $html .= '<option value="' . e($m->name) . '"' . ($m->rate !== null ? ' data-rate="' . e($m->rate) . '"' : '') .
+            $html .= '<option value="' . e($m->name) . '" data-master="1"' . ($m->rate !== null ? ' data-rate="' . e($m->rate) . '"' : '') .
                 ($isSel ? ' selected' : '') . '>' . e($m->name) . '</option>';
         }
         return $html;
@@ -114,9 +114,14 @@
         </div>
 
         <div class="pp-items-foot">
-            <button type="button" class="btn btn-default pp-item-add">
-                <i class="fas fa-plus mr-1"></i> Add row
-            </button>
+            <div class="d-flex flex-wrap" style="gap:.5rem">
+                <button type="button" class="btn btn-default pp-item-add">
+                    <i class="fas fa-plus mr-1"></i> Add row
+                </button>
+                <button type="button" class="btn btn-default pp-item-quick" title="Add a new item to the Items list">
+                    <i class="fas fa-tag mr-1"></i> New item
+                </button>
+            </div>
 
             <div class="pp-items-summary">
                 <div><span>Total qty</span><strong class="pp-sum-qty">0</strong></div>
@@ -130,6 +135,42 @@
 
         {{-- Submitted total (the server recalculates it from the rows anyway) --}}
         <input type="hidden" name="total_amount" class="pp-total-input" value="">
+    </div>
+</div>
+
+{{-- Quick create item. No name="" attributes: moved to <body> by JS so it never submits with the order. --}}
+<div class="modal fade" id="pp-quick-item" tabindex="-1" role="dialog" aria-labelledby="pp-quick-item-title"
+    aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="border-radius:var(--pp-radius);border:0;box-shadow:var(--pp-shadow-lg)">
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold" id="pp-quick-item-title">New item</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">Adds it to the Items list and puts it in the order row.</p>
+                <div class="mb-3">
+                    <label for="pp-qi-name">Item / Particular name*</label>
+                    <input type="text" id="pp-qi-name" class="form-control" maxlength="255"
+                        placeholder="e.g. VISITING CARD" autocomplete="off">
+                    <p class="invalid-feedback pp-qi-error" data-for="name"></p>
+                </div>
+                <div class="mb-1">
+                    <label for="pp-qi-rate">Default rate (₹ per qty)</label>
+                    <input type="number" id="pp-qi-rate" class="form-control" min="0" step="0.01"
+                        placeholder="Optional">
+                    <p class="invalid-feedback pp-qi-error" data-for="rate"></p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary pp-qi-save">
+                    <span class="pp-qi-save-label">Save item</span>
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -320,6 +361,151 @@
                 });
 
                 $form.on('input change', '.discount, .advance_amount', recalc);
+
+                // ---------- Quick create item ----------
+                var $modal = $('#pp-quick-item').appendTo('body'); // keep it out of the order <form>
+                var $qiName = $modal.find('#pp-qi-name');
+                var $qiRate = $modal.find('#pp-qi-rate');
+                var $qiSave = $modal.find('.pp-qi-save');
+                var $activeRow = $();
+
+                // Remember which row the user was working in.
+                $box.on('focusin click select2:open', '.pp-item-row', function() {
+                    $activeRow = $(this);
+                });
+
+                function rowValueIsMaster($row) {
+                    return !!$row.find('.pp-item-particular option:selected').data('master');
+                }
+
+                function qiErrors(errors) {
+                    $modal.find('.form-control').removeClass('is-invalid');
+                    $modal.find('.pp-qi-error').text('');
+                    $.each(errors || {}, function(field, msgs) {
+                        $modal.find('#pp-qi-' + field).addClass('is-invalid');
+                        $modal.find('.pp-qi-error[data-for="' + field + '"]').text(msgs[0]);
+                    });
+                }
+
+                $box.on('click', '.pp-item-quick', function() {
+                    // Prefill with a name typed in the active row that isn't in the list yet.
+                    var $row = $activeRow.length ? $activeRow : $body.find('.pp-item-row').last();
+                    var typed = $row.find('.pp-item-particular').val();
+                    $qiName.val(typed && !rowValueIsMaster($row) ? typed : '');
+                    $qiRate.val('');
+                    qiErrors(null);
+                    $modal.modal('show');
+                });
+
+                $modal.on('shown.bs.modal', function() {
+                    $qiName.trigger('focus');
+                });
+                $qiName.on('input', function() {
+                    var pos = this.selectionStart;
+                    this.value = this.value.toUpperCase();
+                    this.setSelectionRange(pos, pos);
+                });
+                $modal.on('keydown', 'input', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        $qiSave.trigger('click');
+                    }
+                });
+
+                // Add the new item to every row's dropdown (and the new-row template), sorted by name.
+                function addOptionEverywhere(item) {
+                    var tpl = document.getElementById('pp-item-template');
+                    var $selects = $body.find('.pp-item-particular').add($(tpl.content).find('.pp-item-particular'));
+                    $selects.each(function() {
+                        var $sel = $(this);
+                        var exists = $sel.find('option[data-master]').filter(function() {
+                            return this.value === item.name;
+                        }).length;
+                        if (exists) {
+                            $sel.find('option[data-master]').filter(function() {
+                                return this.value === item.name;
+                            }).attr('data-rate', item.rate === null ? null : item.rate).removeData('rate');
+                            return;
+                        }
+                        var $opt = $('<option>', {
+                            value: item.name,
+                            text: item.name,
+                            'data-master': 1
+                        });
+                        if (item.rate !== null) $opt.attr('data-rate', item.rate);
+                        var $after = $sel.find('option[data-master]').filter(function() {
+                            return this.value.localeCompare(item.name) > 0;
+                        }).first();
+                        $after.length ? $opt.insertBefore($after) : $sel.append($opt);
+                    });
+                }
+
+                function pickInRow($row, item) {
+                    var $sel = $row.find('.pp-item-particular');
+                    // Drop the typed / not-in-list option with the same name, then select the master one.
+                    $sel.find('option:not([data-master])').filter(function() {
+                        return this.value.toUpperCase() === item.name.toUpperCase();
+                    }).remove();
+                    $sel.val(item.name).trigger('change');
+                    applyRate($row);
+                    recalc();
+                }
+
+                $qiSave.on('click', function() {
+                    var name = $.trim($qiName.val());
+                    if (!name) {
+                        qiErrors({
+                            name: ['Item name is required.']
+                        });
+                        return;
+                    }
+                    $qiSave.prop('disabled', true).find('.pp-qi-save-label').text('Saving…');
+
+                    $.ajax({
+                        url: "{{ route('items.quickStore') }}",
+                        type: 'post',
+                        dataType: 'json',
+                        data: {
+                            name: name,
+                            rate: $qiRate.val()
+                        },
+                        success: function(res) {
+                            addOptionEverywhere(res.item);
+
+                            // Put it in the active row if that row is empty or has a typed name;
+                            // otherwise use an empty last row, or add a new row.
+                            var $row = $activeRow.length && $.contains(document, $activeRow[0]) ? $activeRow : $();
+                            if (!$row.length || ($row.find('.pp-item-particular').val() && rowValueIsMaster($row))) {
+                                var $last = $body.find('.pp-item-row').last();
+                                if (!$last.find('.pp-item-particular').val()) {
+                                    $row = $last;
+                                } else {
+                                    $box.find('.pp-item-add').trigger('click');
+                                    $row = $body.find('.pp-item-row').last();
+                                    $row.find('.pp-item-particular').select2('close');
+                                }
+                            }
+                            pickInRow($row, res.item);
+                            $modal.modal('hide');
+                            setTimeout(function() {
+                                $row.find('.pp-item-qty').trigger('focus');
+                            }, 300);
+
+                            var $note = $box.find('.pp-qi-note');
+                            if (!$note.length) $note = $('<div class="pp-qi-note"></div>').insertAfter($box.find('.pp-items-head'));
+                            $note.text(res.message + ' (' + res.item.name + ')').stop(true).show().delay(3500).fadeOut();
+                        },
+                        error: function(xhr) {
+                            var errors = xhr.responseJSON && xhr.responseJSON.errors;
+                            qiErrors(errors || {
+                                name: ['Could not save the item. Please try again.']
+                            });
+                        },
+                        complete: function() {
+                            $qiSave.prop('disabled', false).find('.pp-qi-save-label').text('Save item');
+                        }
+                    });
+                });
 
                 $body.find('.pp-item-particular').each(function() {
                     initSelect($(this));

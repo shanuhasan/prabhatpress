@@ -93,6 +93,57 @@ class ItemController extends Controller
         );
     }
 
+    /**
+     * Quick create from the order form (AJAX). Returns the item as JSON.
+     * - New name: created (active).
+     * - Name of a deleted item: restored.
+     * - Name already active: returned as is, so the form just selects it.
+     */
+    public function quickStore(Request $request)
+    {
+        $request->merge(['name' => Item::normalizeName($request->name)]);
+
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|max:255',
+            'rate' => 'nullable|numeric|min:0',
+        ], $this->messages());
+
+        if ($validator->fails()) {
+            return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        $rate = $request->filled('rate') ? $request->rate : null;
+        $item = Item::withTrashed()->where('name', $request->name)->first();
+        $message = 'Item added.';
+
+        if ($item && !$item->trashed()) {
+            if ($item->status != Item::ACTIVE) {
+                return response()->json([
+                    'status' => false,
+                    'errors' => ['name' => ['This item exists but is Inactive. Activate it from the Items page.']],
+                ], 422);
+            }
+            $message = 'Item already exists, selected it.';
+        } elseif ($item) {
+            $item->restore();
+            $item->update(['rate' => $rate, 'status' => Item::ACTIVE, 'deleted_by' => null]);
+            $message = 'Item was deleted earlier, restored it.';
+        } else {
+            $item = Item::create([
+                'name' => $request->name,
+                'rate' => $rate,
+                'status' => Item::ACTIVE,
+                'created_by' => Auth::id(),
+            ]);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => $message,
+            'item' => ['id' => $item->id, 'name' => $item->name, 'rate' => $item->rate],
+        ]);
+    }
+
     public function edit($id)
     {
         $item = Item::findOrFail($id);

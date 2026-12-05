@@ -805,6 +805,19 @@ a.pp-stat:hover .pp-stat-link { color: var(--pp-primary); gap: .55rem; }
 .pp-items-summary .pp-sum-main span { color: var(--pp-ink-2); font-weight: 600; }
 .pp-items-summary .pp-sum-main strong { font-size: 1.25rem; font-weight: 800; color: var(--pp-primary); }
 
+.pp-qi-note {
+    margin: .75rem 1rem 0;
+    padding: .55rem .85rem;
+    border-radius: var(--pp-radius-sm);
+    background: var(--pp-success-50);
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    font-size: .8rem;
+    font-weight: 600;
+}
+
+#pp-quick-item .modal-header, #pp-quick-item .modal-footer { border-color: var(--pp-border); }
+
 /* Item dropdown (select2) inside order rows */
 .pp-items-table .select2-container .select2-selection--single { height: 42px; display: flex; align-items: center; }
 .pp-items-table .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 40px; padding-left: .75rem; color: var(--pp-ink); font-size: .875rem; }

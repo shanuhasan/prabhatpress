@@ -87,6 +87,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/items', [ItemController::class, 'index'])->name('items.index');
     Route::get('/items/create', [ItemController::class, 'create'])->name('items.create');
     Route::post('/items/store', [ItemController::class, 'store'])->name('items.store');
+    Route::post('/items/quick-store', [ItemController::class, 'quickStore'])->name('items.quickStore');
     Route::post('/items/import-from-orders', [ItemController::class, 'importFromOrders'])->name('items.import');
     Route::get('/items/{id}/edit', [ItemController::class, 'edit'])->name('items.edit');
     Route::post('/items/{id}', [ItemController::class, 'update'])->name('items.update');
