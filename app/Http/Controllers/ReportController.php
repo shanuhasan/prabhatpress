@@ -2,214 +2,88 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
-use App\Models\Order;
 use App\Models\Expense;
 use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\Concerns\ResolvesReportPeriod;
 
+/**
+ * Collection report: money received (order payments) vs expenses, split by
+ * cash / online account, for a period (dates, a year, or all time).
+ */
 class ReportController extends Controller
 {
+    use ResolvesReportPeriod;
+
     public function index(Request $request)
     {
-        $totalReceivedAmount = OrderItem::sum('amount');
+        [$from, $to, $periodLabel] = $this->period($request);
 
-        $totalOrderItem = OrderItem::orderBy('id', 'DESC');
+        $payments = fn() => OrderItem::query()->when($from, fn($q) => $q->whereBetween('created_at', [$from, $to]));
+        $expenses = fn() => Expense::query()->when($from, fn($q) => $q->whereBetween('created_at', [$from, $to]));
 
-        // total online received amount with account name
-        $totalOnlineAmount = OrderItem::select('in_account', DB::raw('SUM(amount) as amount'))
+        // received
+        $totalReceived = (float) $payments()->sum('amount');
+        $cashReceived = (float) $payments()->where('payment_method', 'Cash')->sum('amount');
+        $onlineReceived = (float) $payments()->where('payment_method', 'Online')->sum('amount');
+        $onlineReceivedByAccount = $payments()
+            ->select('in_account', DB::raw('SUM(amount) as amount'))
             ->where('payment_method', 'Online')
             ->groupBy('in_account')->get()->toArray();
+        $paymentsCount = $payments()->count();
 
-        $totalCashAmount = OrderItem::where('payment_method', 'Cash')
-            ->sum('amount');
-
-        $onlyTotalOnlineAmount = OrderItem::where('payment_method', 'Online')
-            ->sum('amount');
-        //end total online received amount with account name
-
-        // total expenses amount
-        $totalExpenses = Expense::sum('amount');
-        $totalOnlineExpenses = Expense::select('from_account', DB::raw('SUM(amount) as amount'))
+        // expenses
+        $totalExpenses = (float) $expenses()->sum('amount');
+        $cashExpenses = (float) $expenses()->where('payment_method', 'Cash')->sum('amount');
+        $onlineExpenses = (float) $expenses()->where('payment_method', 'Online')->sum('amount');
+        $onlineExpensesByAccount = $expenses()
+            ->select('from_account', DB::raw('SUM(amount) as amount'))
             ->where('payment_method', 'Online')
             ->groupBy('from_account')->get()->toArray();
-        $totalCashExpenses = Expense::where('payment_method', 'Cash')
-            ->sum('amount');
 
-        $allOnlineExpenses = Expense::where('payment_method', 'Online')->sum('amount');
-        //end total expenses amount
-
-        if (!empty($request->get('from_date'))) {
-
-            $totalOrderItem = OrderItem::whereDate('created_at', '=', $request->get('from_date'));
-
-            $totalReceivedAmount = OrderItem::whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-            $totalCashAmount     = OrderItem::where('payment_method', 'Cash')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-            $onlyTotalOnlineAmount = OrderItem::where('payment_method', 'Online')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-            $totalOnlineAmount   = OrderItem::select('in_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->groupBy('in_account')->get()->toArray();
-
-            $totalExpenses       = Expense::whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-
-            $totalCashExpenses   = Expense::where('payment_method', 'Cash')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-
-            $totalOnlineExpenses = Expense::select('from_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->groupBy('from_account')->get()->toArray();
-
-            $allOnlineExpenses = Expense::where('payment_method', 'Online')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-        }
-
-        if (!empty($request->get('from_date')) && !empty($request->get('to_date'))) {
-            $totalOrderItem = OrderItem::whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'));
-
-            $totalReceivedAmount = OrderItem::whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->sum('amount');
-            $totalCashAmount     = OrderItem::where('payment_method', 'Cash')
-                ->whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->sum('amount');
-            $onlyTotalOnlineAmount = OrderItem::where('payment_method', 'Online')
-                ->whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->sum('amount');
-            $totalOnlineAmount   = OrderItem::select('in_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->groupBy('in_account')->get()->toArray();
-
-            $totalExpenses       = Expense::whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->sum('amount');
-
-            $totalCashExpenses   = Expense::where('payment_method', 'Cash')
-                ->whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->sum('amount');
-
-            $totalOnlineExpenses = Expense::select('from_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->groupBy('from_account')->get()->toArray();
-
-            $allOnlineExpenses = Expense::where('payment_method', 'Online')
-                ->whereDate('created_at', '>=', $request->get('from_date'))
-                ->whereDate('created_at', '<=', $request->get('to_date'))
-                ->sum('amount');
-        }
-
-        if (!empty($request->get('year'))) {
-            $totalOrderItem = OrderItem::whereYear('created_at', '=', $request->get('year'));
-            $totalReceivedAmount = OrderItem::whereYear('created_at', '=', $request->get('year'))
-                ->sum('amount');
-            $totalOnlineAmount   = OrderItem::select('in_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereYear('created_at', '=', $request->get('year'))
-                ->groupBy('in_account')->get()->toArray();
-            $totalCashAmount     = OrderItem::where('payment_method', 'Cash')
-                ->whereYear('created_at', '=', $request->get('year'))
-                ->sum('amount');
-            $onlyTotalOnlineAmount = OrderItem::where('payment_method', 'Online')
-                ->whereYear('created_at', '=', $request->get('year'))
-                ->sum('amount');
-            $totalExpenses       = Expense::whereYear('created_at', '=', $request->get('year'))
-                ->sum('amount');
-
-            $totalOnlineExpenses = Expense::select('from_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereYear('created_at', '=', $request->get('year'))
-                ->groupBy('from_account')->get()->toArray();
-            $totalCashExpenses   = Expense::where('payment_method', 'Cash')
-                ->whereYear('created_at', '=', $request->get('year'))
-                ->sum('amount');
-            $allOnlineExpenses = Expense::where('payment_method', 'Online')
-                ->whereYear('created_at', '=', $request->get('year'))
-                ->sum('amount');
-        } else {
-            $totalOrderItem = OrderItem::whereYear('created_at', '=', date('Y'));
-            $totalReceivedAmount = OrderItem::whereYear('created_at', '=', date('Y'))
-                ->sum('amount');
-            $totalOnlineAmount   = OrderItem::select('in_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereYear('created_at', '=', date('Y'))
-                ->groupBy('in_account')->get()->toArray();
-            $totalCashAmount = OrderItem::where('payment_method', 'Cash')
-                ->whereYear('created_at', '=', date('Y'))
-                ->sum('amount');
-            $onlyTotalOnlineAmount = OrderItem::where('payment_method', 'Online')
-                ->whereYear('created_at', '=', date('Y'))
-                ->sum('amount');
-            $totalExpenses       = Expense::whereYear('created_at', '=', date('Y'))
-                ->sum('amount');
-            $totalOnlineExpenses = Expense::select('from_account', DB::raw('SUM(amount) as amount'))
-                ->where('payment_method', 'Online')
-                ->whereYear('created_at', '=', date('Y'))
-                ->groupBy('from_account')->get()->toArray();
-            $totalCashExpenses   = Expense::where('payment_method', 'Cash')
-                ->whereYear('created_at', '=', date('Y'))
-                ->sum('amount');
-            $allOnlineExpenses = Expense::where('payment_method', 'Online')
-                ->whereYear('created_at', '=', date('Y'))
-                ->sum('amount');
-        }
-
-        $totalAmount = $totalReceivedAmount;
-        // $totalOrderItem = $totalOrderItem->paginate(20);
-        $totalOrderItem = $totalOrderItem->paginate(100);
-
+        // collection history
+        $history = $payments()
+            ->when(in_array($request->get('method'), ['Cash', 'Online'], true), fn($q) => $q->where('payment_method', $request->get('method')))
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(100)
+            ->withQueryString();
 
         return view('report', [
-            'totalAmount' => $totalAmount,
-            'totalOnlineAmount' => $totalOnlineAmount,
-            'onlyTotalOnlineAmount' => $onlyTotalOnlineAmount,
-            'totalCashAmount' => $totalCashAmount,
+            'periodLabel' => $periodLabel,
+            'totalReceived' => $totalReceived,
+            'cashReceived' => $cashReceived,
+            'onlineReceived' => $onlineReceived,
+            'onlineReceivedByAccount' => $onlineReceivedByAccount,
+            'paymentsCount' => $paymentsCount,
             'totalExpenses' => $totalExpenses,
-            'totalCashExpenses' => $totalCashExpenses,
-            'totalOnlineExpenses' => $totalOnlineExpenses,
-            'allOnlineExpenses' => $allOnlineExpenses,
-            'totalOrderItem' => $totalOrderItem,
-            'from_date' => $request->get('from_date'),
-            'to_date' => $request->get('to_date'),
+            'cashExpenses' => $cashExpenses,
+            'onlineExpenses' => $onlineExpenses,
+            'onlineExpensesByAccount' => $onlineExpensesByAccount,
+            'history' => $history,
         ]);
     }
 
     public function onlinePayment(Request $request)
     {
-        $onlineAmount = OrderItem::where('payment_method', 'Online');
-        $totalOnlineAmount = OrderItem::where('payment_method', 'Online')->sum('amount');
+        [$from, $to, $periodLabel] = $this->period($request);
 
-        if (!empty($request->get('from_date'))) {
-            $onlineAmount = OrderItem::where('payment_method', 'Online')
-                ->whereDate('created_at', '=', $request->get('from_date'));
-            $totalOnlineAmount = OrderItem::where('payment_method', 'Online')
-                ->whereDate('created_at', '=', $request->get('from_date'))
-                ->sum('amount');
-        }
+        $online = fn() => OrderItem::query()
+            ->where('payment_method', 'Online')
+            ->when($from, fn($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->when($request->filled('account'), fn($q) => $q->where('in_account', $request->get('account')));
 
-        $onlineAmount = $onlineAmount->paginate(100);
+        $byAccount = OrderItem::query()
+            ->select('in_account', DB::raw('SUM(amount) as amount'), DB::raw('COUNT(*) as payments'))
+            ->where('payment_method', 'Online')
+            ->when($from, fn($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->groupBy('in_account')->orderByDesc('amount')->get();
 
         return view('online-payment', [
-            'onlineAmount' => $onlineAmount,
-            'totalOnlineAmount' => $totalOnlineAmount,
-            'from_date' => $request->get('from_date'),
+            'periodLabel' => $periodLabel,
+            'onlineAmount' => $online()->orderByDesc('created_at')->orderByDesc('id')->paginate(100)->withQueryString(),
+            'totalOnlineAmount' => (float) $online()->sum('amount'),
+            'byAccount' => $byAccount,
         ]);
     }
 }

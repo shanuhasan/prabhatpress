@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\Concerns\ResolvesReportPeriod;
 
 /**
  * Item-wise report: how many orders, qty and amount per item / particular.
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ItemReportController extends Controller
 {
+    use ResolvesReportPeriod;
+
     private const SORTS = [
         'amount' => 'total_amount',
         'qty' => 'total_qty',
@@ -82,50 +85,6 @@ class ItemReportController extends Controller
             fputcsv($out, ['', 'TOTAL', '', '', $rows->sum('total_qty'), round($grand, 2), '', '100', '']);
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    /**
-     * Period from the filters: from/to dates win; otherwise a year
-     * (current year by default); year=all means everything.
-     */
-    private function period(Request $request): array
-    {
-        $from = $this->date($request->get('from_date'));
-        $to = $this->date($request->get('to_date'));
-
-        if ($from || $to) {
-            $from = $from ?: $to->copy();
-            $to = $to ?: $from->copy();
-            if ($from->gt($to)) {
-                [$from, $to] = [$to, $from];
-            }
-            $label = $from->isSameDay($to)
-                ? $from->format('d M Y')
-                : $from->format('d M Y') . ' – ' . $to->format('d M Y');
-
-            return [$from->startOfDay(), $to->endOfDay(), $label];
-        }
-
-        $year = $request->get('year', date('Y'));
-        if ($year === 'all') {
-            return [null, null, 'All time'];
-        }
-
-        $year = (int) $year ?: (int) date('Y');
-
-        return [Carbon::create($year)->startOfYear(), Carbon::create($year)->endOfYear(), 'Year ' . $year];
-    }
-
-    private function date($value): ?Carbon
-    {
-        if (empty($value)) {
-            return null;
-        }
-        try {
-            return Carbon::parse($value);
-        } catch (\Throwable $e) {
-            return null;
-        }
     }
 
     /** order rows joined to their order, with the page filters applied. */
