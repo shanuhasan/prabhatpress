@@ -6,6 +6,11 @@
         'paid'  => 0,       // optional: amount already received (edit page), used for Balance
     ])
 
+    Particular is a searchable dropdown of the Items master (active items).
+    - Picking an item with a default rate fills Amount = rate x qty.
+    - A value that isn't in the master (old orders, or typed by hand) is kept
+      and saved exactly as it is.
+
     Posts items[n][particular|qty|amount] and total_amount (sum of rows).
     If the form also has inputs with class .discount / .advance_amount,
     the summary shows Payable and Balance too.
@@ -17,13 +22,33 @@
     }
     $paid = (float) ($paid ?? 0);
     $fmt = fn($v) => $v === null || $v === '' ? '' : rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+
+    $masterItems = \App\Models\Item::forDropdown();
+    $masterNames = $masterItems->mapWithKeys(fn($m) => [\App\Models\Item::normalizeName($m->name) => true]);
+@endphp
+
+{{-- Dropdown options: every active master item --}}
+@php
+    $renderOptions = function ($selected = null) use ($masterItems) {
+        $html = '<option value=""></option>';
+        $selectedKey = \App\Models\Item::normalizeName($selected);
+        foreach ($masterItems as $m) {
+            $isSel = $selected !== null && $selected !== '' && \App\Models\Item::normalizeName($m->name) === $selectedKey;
+            $html .= '<option value="' . e($m->name) . '"' . ($m->rate !== null ? ' data-rate="' . e($m->rate) . '"' : '') .
+                ($isSel ? ' selected' : '') . '>' . e($m->name) . '</option>';
+        }
+        return $html;
+    };
 @endphp
 
 <div class="col-md-12">
     <div class="pp-items mb-3" data-paid="{{ $paid }}">
         <div class="pp-items-head">
             <label class="mb-0">Items*</label>
-            <span class="pp-items-hint">Total amount is the sum of all rows.</span>
+            <span class="pp-items-hint">
+                Pick from <a href="{{ route('items.index') }}" target="_blank">Items list</a> or type a new
+                name. Total amount is the sum of all rows.
+            </span>
         </div>
 
         @error('items')
@@ -43,18 +68,27 @@
                 </thead>
                 <tbody class="pp-items-body">
                     @foreach (array_values($rows) as $i => $row)
+                        @php
+                            $current = trim((string) ($row['particular'] ?? ''));
+                            $inMaster = $current !== '' && isset($masterNames[\App\Models\Item::normalizeName($current)]);
+                        @endphp
                         <tr class="pp-item-row">
                             <td class="pp-item-no align-middle">{{ $i + 1 }}</td>
                             <td>
-                                <input type="text" name="items[{{ $i }}][particular]"
-                                    value="{{ $row['particular'] ?? '' }}" placeholder="e.g. VISITING CARD"
+                                <select name="items[{{ $i }}][particular]" data-field="particular"
                                     class="form-control pp-item-particular @error('items.' . $i . '.particular') is-invalid @enderror">
+                                    {!! $renderOptions($inMaster ? $current : null) !!}
+                                    @if ($current !== '' && !$inMaster)
+                                        {{-- Old / free-text value: shown and saved exactly as it is --}}
+                                        <option value="{{ $current }}" data-legacy="1" selected>{{ $current }}</option>
+                                    @endif
+                                </select>
                                 @error('items.' . $i . '.particular')
                                     <p class="invalid-feedback d-block mb-0">{{ $message }}</p>
                                 @enderror
                             </td>
                             <td>
-                                <input type="number" min="0" step="1" name="items[{{ $i }}][qty]"
+                                <input type="number" min="0" step="1" name="items[{{ $i }}][qty]" data-field="qty"
                                     value="{{ $row['qty'] ?? '' }}" placeholder="Qty"
                                     class="form-control pp-item-qty @error('items.' . $i . '.qty') is-invalid @enderror">
                                 @error('items.' . $i . '.qty')
@@ -63,7 +97,7 @@
                             </td>
                             <td>
                                 <input type="number" min="0" step="0.01" name="items[{{ $i }}][amount]"
-                                    value="{{ $fmt($row['amount'] ?? '') }}" placeholder="0"
+                                    data-field="amount" value="{{ $fmt($row['amount'] ?? '') }}" placeholder="0"
                                     class="form-control pp-item-amount @error('items.' . $i . '.amount') is-invalid @enderror">
                                 @error('items.' . $i . '.amount')
                                     <p class="invalid-feedback d-block mb-0">{{ $message }}</p>
@@ -102,8 +136,11 @@
 <template id="pp-item-template">
     <tr class="pp-item-row">
         <td class="pp-item-no align-middle"></td>
-        <td><input type="text" data-field="particular" placeholder="e.g. VISITING CARD"
-                class="form-control pp-item-particular"></td>
+        <td>
+            <select data-field="particular" class="form-control pp-item-particular">
+                {!! $renderOptions() !!}
+            </select>
+        </td>
         <td><input type="number" min="0" step="1" data-field="qty" placeholder="Qty"
                 class="form-control pp-item-qty"></td>
         <td><input type="number" min="0" step="0.01" data-field="amount" placeholder="0"
@@ -141,14 +178,61 @@
                     return (neg ? '-₹' : '₹') + s;
                 }
 
+                function escapeHtml(s) {
+                    return $('<div>').text(s).html();
+                }
+
+                // Searchable item dropdown. tags:true keeps old / typed values as they are.
+                function initSelect($select) {
+                    $select.select2({
+                        tags: true,
+                        width: '100%',
+                        placeholder: 'Select or type item',
+                        allowClear: false,
+                        createTag: function(params) {
+                            var term = $.trim(params.term).replace(/\s+/g, ' ').toUpperCase();
+                            if (term === '') return null;
+                            return {
+                                id: term,
+                                text: term,
+                                newTag: true
+                            };
+                        },
+                        templateResult: function(data) {
+                            if (!data.id) return data.text;
+                            var $opt = $(data.element);
+                            var rate = $opt.data('rate');
+                            var html = '<span>' + escapeHtml(data.text) + '</span>';
+                            if (data.newTag) {
+                                html += ' <span class="pp-opt-tag pp-opt-new">new</span>';
+                            } else if ($opt.data('legacy')) {
+                                html += ' <span class="pp-opt-tag pp-opt-old">not in list</span>';
+                            } else if (rate !== undefined && rate !== '') {
+                                html += ' <span class="pp-opt-rate">' + rupee(num(rate)) + '</span>';
+                            }
+                            return $('<span class="pp-opt">' + html + '</span>');
+                        }
+                    });
+                }
+
+                // Fill Amount from the item's default rate, unless the user typed their own amount.
+                function applyRate($row) {
+                    var $opt = $row.find('.pp-item-particular option:selected');
+                    var rate = $opt.data('rate');
+                    var $amount = $row.find('.pp-item-amount');
+                    if (rate === undefined || rate === '') return;
+                    var userTyped = $amount.val() !== '' && !$amount.data('auto');
+                    if (userTyped) return;
+                    var qty = num($row.find('.pp-item-qty').val()) || 1;
+                    $amount.val(Math.round(num(rate) * qty * 100) / 100).data('auto', true);
+                }
+
                 // Keep names sequential (items[0], items[1], ...) and row numbers in sync.
                 function reindex() {
                     $body.find('.pp-item-row').each(function(i) {
                         $(this).find('.pp-item-no').text(i + 1);
-                        $(this).find('input').each(function() {
-                            var field = $(this).data('field') ||
-                                ($(this).attr('name') || '').replace(/^items\[\d+\]\[(\w+)\]$/, '$1');
-                            $(this).attr('name', 'items[' + i + '][' + field + ']').data('field', field);
+                        $(this).find('input[data-field], select[data-field]').each(function() {
+                            $(this).attr('name', 'items[' + i + '][' + $(this).data('field') + ']');
                         });
                     });
                     var single = $body.find('.pp-item-row').length === 1;
@@ -186,9 +270,10 @@
                 $box.on('click', '.pp-item-add', function() {
                     var $row = $($('#pp-item-template').html());
                     $body.append($row);
+                    initSelect($row.find('.pp-item-particular'));
                     reindex();
                     recalc();
-                    $row.find('.pp-item-particular').trigger('focus');
+                    $row.find('.pp-item-particular').select2('open');
                 });
 
                 $box.on('click', '.pp-item-remove', function() {
@@ -198,28 +283,47 @@
                     recalc();
                 });
 
-                // Upper-case particulars, including rows added later.
-                $box.on('input', '.pp-item-particular', function() {
-                    var pos = this.selectionStart;
-                    this.value = this.value.toUpperCase();
-                    this.setSelectionRange(pos, pos);
+                // Picking an item: fill amount from its rate, then jump to Qty.
+                $box.on('select2:select', '.pp-item-particular', function() {
+                    var $row = $(this).closest('.pp-item-row');
+                    applyRate($row);
+                    recalc();
+                    setTimeout(function() {
+                        $row.find('.pp-item-qty').trigger('focus');
+                    }, 0);
                 });
 
-                // Enter in the last Amount field adds a new row instead of submitting.
+                // Changing qty re-applies the rate (only if the amount came from the rate).
+                $box.on('input', '.pp-item-qty', function() {
+                    var $row = $(this).closest('.pp-item-row');
+                    if ($row.find('.pp-item-amount').data('auto')) applyRate($row);
+                    recalc();
+                });
+
+                // Typing an amount yourself turns auto-fill off for that row.
+                $box.on('input', '.pp-item-amount', function() {
+                    $(this).data('auto', false);
+                    recalc();
+                });
+
+                // Enter in an Amount field moves on (adds a row at the end) instead of submitting.
                 $box.on('keydown', '.pp-item-amount', function(e) {
                     if (e.key === 'Enter') {
                         e.preventDefault();
-                        if ($(this).closest('.pp-item-row').is(':last-child')) {
+                        var $row = $(this).closest('.pp-item-row');
+                        if ($row.is(':last-child')) {
                             $box.find('.pp-item-add').trigger('click');
                         } else {
-                            $(this).closest('.pp-item-row').next().find('.pp-item-particular').trigger('focus');
+                            $row.next().find('.pp-item-particular').select2('open');
                         }
                     }
                 });
 
-                $box.on('input', '.pp-item-amount, .pp-item-qty', recalc);
                 $form.on('input change', '.discount, .advance_amount', recalc);
 
+                $body.find('.pp-item-particular').each(function() {
+                    initSelect($(this));
+                });
                 reindex();
                 recalc();
             })(jQuery);

@@ -50,6 +50,12 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a href="{{ route('items.index') }}" class="nav-link @yield('items')">
+                        <i class="nav-icon fas fa-tags"></i>
+                        <p>Items</p>
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a href="{{ route('customer.index') }}" class="nav-link @yield('customers')">
                         <i class="nav-icon fas fa-address-book"></i>
                         <p>Customers</p>

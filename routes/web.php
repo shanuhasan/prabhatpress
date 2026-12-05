@@ -8,6 +8,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\ItemController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\SaleController;
@@ -82,7 +83,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::delete('/delete-customer-order-item/{id}', [CustomerController::class, 'orderItemDelete'])->name('customer.orders.item.delete');
     Route::post('/customer-order-payment', [CustomerController::class, 'orderPayment'])->name('customer.orders.payment');
 
-    // expenses 
+    // particular / items master
+    Route::get('/items', [ItemController::class, 'index'])->name('items.index');
+    Route::get('/items/create', [ItemController::class, 'create'])->name('items.create');
+    Route::post('/items/store', [ItemController::class, 'store'])->name('items.store');
+    Route::post('/items/import-from-orders', [ItemController::class, 'importFromOrders'])->name('items.import');
+    Route::get('/items/{id}/edit', [ItemController::class, 'edit'])->name('items.edit');
+    Route::post('/items/{id}', [ItemController::class, 'update'])->name('items.update');
+    Route::delete('/items/{id}', [ItemController::class, 'destroy'])->name('items.delete');
+    Route::post('/items/{id}/restore', [ItemController::class, 'restore'])->name('items.restore');
+
+    // expenses
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::get('/expenses/create', [ExpenseController::class, 'create'])->name('expenses.create');
     Route::post('/expenses/store', [ExpenseController::class, 'store'])->name('expenses.store');

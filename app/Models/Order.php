@@ -74,10 +74,18 @@ class Order extends Model
      */
     public function syncProducts(array $items): void
     {
-        DB::transaction(function () use ($items) {
+        // Link rows to the Items master by name. Text that isn't in the
+        // master is kept exactly as typed, with no item_id.
+        $names = collect($items)->pluck('particular')->map(fn($n) => Item::normalizeName($n))->unique();
+        // withTrashed: a row keeps pointing at its item even if that item was soft deleted.
+        $masterIds = Item::withTrashed()->whereIn('name', $names)->get(['id', 'name'])
+            ->mapWithKeys(fn($item) => [Item::normalizeName($item->name) => $item->id]);
+
+        DB::transaction(function () use ($items, $masterIds) {
             $this->products()->delete();
             foreach (array_values($items) as $i => $row) {
                 $this->products()->create([
+                    'item_id' => $masterIds[Item::normalizeName($row['particular'])] ?? null,
                     'particular' => $row['particular'],
                     'qty' => $row['qty'] ?? null,
                     'amount' => (float) $row['amount'],
