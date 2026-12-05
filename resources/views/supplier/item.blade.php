@@ -1,319 +1,432 @@
 @extends('layouts.app')
 @section('title', 'Supplier Items')
 @section('supplier', 'active')
-
-<style>
-    @media print {
-        .hide-on-print {
-            display: none !important;
-            /* Hides the element completely */
-        }
-    }
-</style>
 @section('content')
-    <!-- Content Header (Page header) -->
-    <section class="content-header">
-        <div class="container-fluid my-2">
-            <div class="row mb-2">
-                <div class="col-sm-6">
-                    <h1>Suppliers Items ({{ $supplier->name }}, {{ $supplier->phone }})
-                    </h1>
+    @php
+        $balance = (float) $account['balance'];
+        $initials = collect(preg_split('/\s+/', trim($supplier->name)))->filter()->take(2)
+            ->map(fn($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+        $usingDates = Request::filled('from_date') || Request::filled('to_date');
+        $periodText = $usingDates
+            ? (Request::get('from_date') ? date('d-m-Y', strtotime(Request::get('from_date'))) : 'start') . ' to ' .
+                (Request::get('to_date') ? date('d-m-Y', strtotime(Request::get('to_date'))) : 'today')
+            : null;
+        $method = old('payment_method', 'cash');
+    @endphp
+
+    <div class="container-fluid">
+        <!-- Supplier header -->
+        <div class="pp-page-head">
+            <div class="d-flex align-items-center" style="gap:1rem">
+                <span class="pp-avatar" style="width:56px;height:56px;font-size:1.15rem">{{ $initials }}</span>
+                <div>
+                    <span class="pp-eyebrow">Supplier{{ $periodText ? ' · statement ' . $periodText : '' }}</span>
+                    <h1>{{ $supplier->name }}</h1>
+                    <p class="mb-0">
+                        @if ($supplier->company)
+                            <i class="fas fa-building mr-1"></i>{{ $supplier->company }}
+                            <span class="mx-2 text-muted">&middot;</span>
+                        @endif
+                        @if ($supplier->phone)
+                            <a href="tel:{{ $supplier->phone }}" class="text-reset"><i
+                                    class="fas fa-phone-alt mr-1"></i>{{ $supplier->phone }}</a>
+                        @endif
+                        @if ($supplier->email)
+                            <span class="mx-2 text-muted">&middot;</span><i
+                                class="fas fa-envelope mr-1"></i>{{ $supplier->email }}
+                        @endif
+                        @if ($supplier->address)
+                            <span class="mx-2 text-muted">&middot;</span><i
+                                class="fas fa-map-marker-alt mr-1"></i>{{ $supplier->address }}
+                        @endif
+                    </p>
                 </div>
-                <div class="col-sm-6 text-right">
-                    <a href="javascript:void();" class="btn btn-info" onclick="window.print(); return false;">Print</a>
-                    <a href="{{ route('supplier.item.export', $supplier->guid) }}" class="btn btn-info">Export</a>
-                    <a href="{{ route('supplier.item.create', $supplier->guid) }}" class="btn btn-primary">Add</a>
+            </div>
+            <div class="pp-page-actions no-print">
+                <a href="{{ route('supplier.index') }}" class="btn btn-default">
+                    <i class="fas fa-arrow-left mr-1"></i> Suppliers
+                </a>
+                <button type="button" class="btn btn-default" onclick="window.print()">
+                    <i class="fas fa-print mr-1"></i> Print
+                </button>
+                <a href="{{ route('supplier.item.export', array_merge(['id' => $supplier->guid], request()->only(['keyword', 'type', 'from_date', 'to_date']))) }}"
+                    class="btn btn-default">
+                    <i class="fas fa-file-csv mr-1"></i> Export
+                </a>
+                <a href="{{ route('supplier.item.create', $supplier->guid) }}" class="btn btn-primary">
+                    <i class="fas fa-plus mr-1"></i> Add Item
+                </a>
+            </div>
+        </div>
+
+        @include('message')
+
+        <!-- Account summary (all time) -->
+        <div class="row">
+            <div class="col-lg-3 col-6">
+                <div class="pp-stat pp-tone-primary">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">Total purchases</span>
+                        <span class="pp-stat-icon"><i class="fas fa-boxes"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ money($account['purchases']) }}</div>
+                    <span class="pp-stat-link">{{ number_format($account['items_count']) }}
+                        {{ Str::plural('item', $account['items_count']) }} bought</span>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="pp-stat pp-tone-success">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">Paid</span>
+                        <span class="pp-stat-icon"><i class="fas fa-arrow-up"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ money($account['paid']) }}</div>
+                    <span class="pp-stat-link">{{ number_format($account['payments_count']) }}
+                        {{ Str::plural('payment', $account['payments_count']) }}</span>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="pp-stat pp-tone-warning">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">Discount</span>
+                        <span class="pp-stat-icon"><i class="fas fa-percent"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ money($account['discount']) }}</div>
+                    <span class="pp-stat-link">Given by the supplier</span>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="pp-stat {{ $balance > 0 ? 'pp-tone-danger' : 'pp-tone-success' }}">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">{{ $balance < 0 ? 'Paid in advance' : 'We owe' }}</span>
+                        <span class="pp-stat-icon"><i class="fas fa-hand-holding-usd"></i></span>
+                    </div>
+                    <div class="pp-stat-value" style="{{ $balance > 0 ? 'color:var(--pp-danger)' : '' }}">
+                        {{ money(abs($balance)) }}</div>
+                    <span class="pp-stat-link no-print">
+                        @if ($balance > 0)
+                            <a href="#make-payment" class="text-reset">Make a payment <i
+                                    class="fas fa-arrow-down"></i></a>
+                        @elseif ($balance < 0)
+                            Will be adjusted in the next purchase
+                        @else
+                            All paid up
+                        @endif
+                    </span>
                 </div>
             </div>
         </div>
-        <!-- /.container-fluid -->
-    </section>
-    <!-- Main content -->
-    <section class="content">
-        <!-- Default box -->
-        <div class="container-fluid">
-            @include('message')
-            <div class="card">
-                <form action="" method="get">
-                    <div class="card-header">
-                        <div class="card-title">
-                            <a href="{{ route('supplier.item', $supplier->guid) }}"
-                                class="btn btn-danger hide-on-print">Reset</a>
-                            <span style="color: blue">Total Amount:- <strong>₹{{ $totalAmount }}</strong></span> |
-                            <span style="color: green">Paid Balance :- <strong>₹{{ $totalPayment }}</strong></span> |
-                            <span style="color: red">Remaining Balance :-
-                                <strong>₹{{ $totalAmount - $totalPayment }}</strong></span>
-                        </div>
-                        <div class="card-tools hide-on-print">
-                            <div class="input-group input-group" style="width: 250px;">
-                                <input type="text" value="{{ Request::get('keyword') }}" name="keyword"
-                                    class="form-control float-right" placeholder="Search">
 
-                                <div class="input-group-append">
-                                    <button type="submit" class="btn btn-default">
-                                        <i class="fas fa-search"></i>
-                                    </button>
+        <!-- Items -->
+        <div class="card">
+            <form action="" method="get" class="border-bottom no-print">
+                <div class="card-body pb-0">
+                    <div class="row">
+                        <div class="col-xl-3 col-md-6">
+                            <div class="mb-3">
+                                <input type="text" name="keyword" class="form-control" placeholder="Search item"
+                                    value="{{ Request::get('keyword') }}">
+                            </div>
+                        </div>
+                        <div class="col-xl-2 col-md-6">
+                            <div class="mb-3">
+                                <select name="type" class="form-control">
+                                    <option value="">All types</option>
+                                    @foreach (type() as $key => $label)
+                                        <option value="{{ $key }}"
+                                            {{ (string) Request::get('type') === (string) $key ? 'selected' : '' }}>
+                                            {{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-xl-2 col-md-4 col-6">
+                            <div class="mb-3">
+                                <input type="text" name="from_date" autocomplete="off"
+                                    class="form-control js-filterdatepicker" placeholder="From date"
+                                    value="{{ Request::get('from_date') }}">
+                            </div>
+                        </div>
+                        <div class="col-xl-2 col-md-4 col-6">
+                            <div class="mb-3">
+                                <input type="text" name="to_date" autocomplete="off"
+                                    class="form-control js-filterdatepicker" placeholder="To date"
+                                    value="{{ Request::get('to_date') }}">
+                            </div>
+                        </div>
+                        <div class="col-xl-3 col-md-4">
+                            <div class="mb-3 d-flex" style="gap:.5rem">
+                                <select name="sort" class="form-control" style="max-width:150px"
+                                    onchange="this.form.submit()">
+                                    <option value="">Newest first</option>
+                                    <option value="oldest" {{ Request::get('sort') === 'oldest' ? 'selected' : '' }}>
+                                        Oldest first</option>
+                                </select>
+                                <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i></button>
+                                <a href="{{ route('supplier.item', $supplier->guid) }}" class="btn btn-default">Reset</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+            <div class="card-header">
+                <h3 class="card-title mb-0">Items bought{{ $periodText ? ' · ' . $periodText : '' }}</h3>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover text-nowrap pp-report-table">
+                    <thead>
+                        <tr>
+                            <th width="50">#</th>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Particular</th>
+                            <th class="text-right">Pcs / Qty</th>
+                            <th>Size</th>
+                            <th class="text-right">Sq. ft</th>
+                            <th class="text-right">Rate</th>
+                            <th class="text-right">Amount</th>
+                            <th class="text-right no-print" width="100">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($items as $item)
+                            <tr>
+                                <td class="text-muted">{{ $items->firstItem() + $loop->index }}</td>
+                                <td>{{ $item->created_at ? $item->created_at->format('d-m-Y') : '—' }}</td>
+                                <td>
+                                    @if ($item->type)
+                                        <span class="badge {{ (string) $item->type === '1' ? 'badge-info' : 'badge-light' }}">{{ type($item->type) }}</span>
+                                    @else
+                                        <span class="text-muted">—</span>
+                                    @endif
+                                </td>
+                                <td class="font-weight-bold" style="white-space:normal">{{ $item->particular }}</td>
+                                <td class="text-right">{{ $item->qty + 0 }}</td>
+                                <td>{{ (float) $item->size_1 ? ($item->size_1 + 0) . ' × ' . ($item->size_2 + 0) : '—' }}</td>
+                                <td class="text-right">{{ (float) $item->size_3 ? $item->size_3 + 0 : '—' }}</td>
+                                <td class="text-right">{{ money($item->rate) }}</td>
+                                <td class="text-right font-weight-bold">{{ money($item->amount) }}</td>
+                                <td class="text-right no-print">
+                                    <a href="{{ route('supplier.item.edit', ['guid' => $supplier->guid, 'itemGuid' => $item->guid]) }}"
+                                        class="btn btn-sm btn-default" title="Edit"><i class="fas fa-pen"></i></a>
+                                    <button type="button" class="btn btn-sm btn-default text-danger" title="Delete"
+                                        onclick="deleteItem('{{ $item->guid }}')"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="10" class="text-center text-muted py-4">
+                                    @if ($filtersOn)
+                                        No items match these filters.
+                                    @else
+                                        Nothing bought yet. <a href="{{ route('supplier.item.create', $supplier->guid) }}">Add
+                                            the first item</a>.
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    @if ($items->isNotEmpty())
+                        <tfoot>
+                            <tr>
+                                <th></th>
+                                <th colspan="3">{{ $filtersOn ? 'Total (filtered)' : 'Total' }} &middot;
+                                    {{ number_format($itemTotals->items_count) }}
+                                    {{ Str::plural('item', $itemTotals->items_count) }}</th>
+                                <th class="text-right">{{ $itemTotals->qty + 0 }}</th>
+                                <th colspan="3"></th>
+                                <th class="text-right">{{ money($itemTotals->amount) }}</th>
+                                <th class="no-print"></th>
+                            </tr>
+                        </tfoot>
+                    @endif
+                </table>
+            </div>
+            @if ($items->hasPages())
+                <div class="card-footer clearfix no-print">
+                    {{ $items->links('pagination::bootstrap-5') }}
+                </div>
+            @endif
+        </div>
+
+        <!-- Payments -->
+        <div class="row" id="make-payment">
+            <div class="col-lg-5 no-print">
+                <form action="{{ route('supplier.item.payment') }}" method="post" id="pp-supplier-pay">
+                    @csrf
+                    <input type="hidden" value="{{ $supplier->id }}" name="supplier_id">
+                    <div class="pp-panel pp-panel-auto">
+                        <div class="pp-panel-head">
+                            <span class="pp-stat-icon" style="background:var(--pp-danger-50);color:var(--pp-danger)"><i
+                                    class="fas fa-rupee-sign"></i></span>
+                            <div>
+                                <h3>Make a payment</h3>
+                                <small>Money paid to this supplier, or a discount they gave</small>
+                            </div>
+                        </div>
+                        <div class="pp-panel-body">
+                            <div class="pp-row"><span>Total purchases</span><strong>{{ money($account['purchases']) }}</strong>
+                            </div>
+                            <div class="pp-row"><span>Paid</span><strong>− {{ money($account['paid']) }}</strong></div>
+                            <div class="pp-row"><span>Discount</span><strong>− {{ money($account['discount']) }}</strong>
+                            </div>
+
+                            <div class="row mt-3">
+                                <div class="col-sm-6">
+                                    <div class="mb-3">
+                                        <label for="amount">Amount</label>
+                                        <input type="number" min="0" step="0.01" name="amount" id="amount"
+                                            value="{{ old('amount') }}"
+                                            class="form-control @error('amount') is-invalid @enderror"
+                                            placeholder="{{ $balance > 0 ? 'e.g. ' . $balance : 'Amount' }}">
+                                        @error('amount')
+                                            <p class="invalid-feedback">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="mb-3">
+                                        <label for="discount">Discount</label>
+                                        <input type="number" min="0" step="0.01" name="discount" id="discount"
+                                            value="{{ old('discount') }}"
+                                            class="form-control @error('discount') is-invalid @enderror"
+                                            placeholder="0">
+                                        @error('discount')
+                                            <p class="invalid-feedback">{{ $message }}</p>
+                                        @enderror
+                                    </div>
                                 </div>
                             </div>
+                            <div class="mb-2">
+                                <label class="d-block">Payment method <span class="text-danger">*</span></label>
+                                <div class="btn-group btn-group-toggle w-100 pp-method" data-toggle="buttons">
+                                    @foreach (['cash' => ['Cash', 'fa-money-bill-wave'], 'online' => ['Online', 'fa-mobile-alt']] as $m => [$label, $icon])
+                                        <label class="btn btn-default {{ $method === $m ? 'active' : '' }}">
+                                            <input type="radio" name="payment_method" value="{{ $m }}"
+                                                autocomplete="off" {{ $method === $m ? 'checked' : '' }}>
+                                            <i class="fas {{ $icon }} mr-1"></i> {{ $label }}
+                                        </label>
+                                    @endforeach
+                                </div>
+                                @error('payment_method')
+                                    <p class="text-danger small mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            @if ($balance > 0)
+                                <button type="button" class="btn btn-link btn-sm p-0" id="pay-full"
+                                    data-amount="{{ $balance }}">Fill full balance ({{ money($balance) }})</button>
+                            @endif
+                        </div>
+                        <div class="pp-panel-foot">
+                            <span>{{ $balance < 0 ? 'Advance' : 'We owe' }}
+                                <strong class="ml-1"
+                                    style="color:{{ $balance > 0 ? 'var(--pp-danger)' : 'var(--pp-success)' }}">{{ money(abs($balance)) }}</strong></span>
+                            <button type="submit" class="btn btn-success"><i class="fas fa-check mr-1"></i> Save
+                                payment</button>
                         </div>
                     </div>
                 </form>
-                <div class="card-body table-responsive p-0">
-                    <table class="table table-hover text-nowrap">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Type</th>
-                                <th>Date</th>
-                                <th>Particular</th>
-                                <th>Pcs/Qty</th>
-                                <th>Size</th>
-                                <th>Sq. Fit</th>
-                                <th>Rate</th>
-                                <th>Amount</th>
-                                <th width="100" class="hide-on-print">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php $i = 1;
-                            $total = 0; ?>
-                            @if ($items->isNotEmpty())
-                                @foreach ($items as $item)
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title mb-0">Payment history{{ $periodText ? ' · ' . $periodText : '' }}</h3>
+                    </div>
+                    <div class="card-body table-responsive p-0">
+                        <table class="table table-hover text-nowrap pp-report-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th class="text-right">Paid</th>
+                                    <th class="text-right">Discount</th>
+                                    <th>Method</th>
+                                    <th width="50" class="no-print"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($itemDetails as $item)
+                                    @php $m = strtolower((string) $item->payment_method); @endphp
                                     <tr>
-                                        <td>{{ $i++ }}</td>
-                                        <td>{{ type($item->type) }}</td>
-                                        <td>{{ date('d-m-Y', strtotime($item->created_at)) }}</td>
-                                        <td>{{ $item->particular }}</td>
-                                        <td>{{ $item->qty }}</td>
-                                        <td>{{ $item->size_1 }}X{{ $item->size_2 }}</td>
-                                        <td>{{ $item->size_3 }}</td>
-                                        <td>₹{{ $item->rate }}</td>
-                                        <td>₹{{ $item->amount }}</td>
-                                        <td class="hide-on-print">
-                                            <a
-                                                href="{{ route('supplier.item.edit', ['guid' => $supplier->guid, 'itemGuid' => $item->guid]) }}">
-                                                <svg class="filament-link-icon w-4 h-4 mr-1"
-                                                    xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"
-                                                    fill="currentColor" aria-hidden="true">
-                                                    <path
-                                                        d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z">
-                                                    </path>
-                                                </svg>
-                                            </a>
-                                            <a href="javascript:void()"
-                                                onclick="deleteItem('{{ $item->guid }}','{{ $supplier->guid }}')"
-                                                class="text-danger w-4 h-4 mr-1">
-                                                <svg wire:loading.remove.delay="" wire:target=""
-                                                    class="filament-link-icon w-4 h-4 mr-1"
-                                                    xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"
-                                                    fill="currentColor" aria-hidden="true">
-                                                    <path ath fill-rule="evenodd"
-                                                        d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-                                                        clip-rule="evenodd"></path>
-                                                </svg>
-                                            </a>
+                                        <td>{{ $item->created_at ? $item->created_at->format('d-m-Y') : '—' }}</td>
+                                        <td class="text-right font-weight-bold">
+                                            {{ (float) $item->amount > 0 ? money($item->amount) : '—' }}</td>
+                                        <td class="text-right">
+                                            {{ (float) $item->discount > 0 ? money($item->discount) : '—' }}</td>
+                                        <td>
+                                            @if ($m)
+                                                <span class="badge {{ $m === 'online' ? 'badge-info' : 'badge-success' }}">{{ ucfirst($m) }}</span>
+                                            @else
+                                                <span class="text-muted">—</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-right no-print">
+                                            <button type="button" class="btn btn-sm btn-default text-danger"
+                                                title="Delete payment" onclick="deleteItemDetail({{ $item->id }})">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
                                         </td>
                                     </tr>
-                                    @php
-                                        $total += $item->amount;
-                                    @endphp
-                                @endforeach
-                            @else
-                                <tr>
-                                    <td colspan="12" align="center">Record Not Found</td>
-                                </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="5" class="text-center text-muted py-4">No payments
+                                            {{ $periodText ? 'in this period' : 'yet' }}.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if ($itemDetails->isNotEmpty())
+                                <tfoot>
+                                    <tr>
+                                        <th>Total</th>
+                                        <th class="text-right">{{ money($itemDetails->sum('amount')) }}</th>
+                                        <th class="text-right">{{ money($itemDetails->sum('discount')) }}</th>
+                                        <th colspan="2"></th>
+                                    </tr>
+                                </tfoot>
                             @endif
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td></td>
-                                <td></td>
-                                <td></td>
-                                <td></td>
-                                <td></td>
-                                <td></td>
-                                <td><b>Total</b></td>
-                                <td><b>{{ $total > 0 ? '₹' . $total : '' }}</b></td>
-                                <td></td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-                <div class="card-footer clearfix">
-                    {{ $items->links('pagination::bootstrap-5') }}
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
-        <!-- /.card -->
-    </section>
-    <!-- /.content -->
-
-    @if ($items->isNotEmpty())
-        <section class="content hide-on-print">
-            <!-- Default box -->
-            <div class="container-fluid">
-                <div class="row">
-                    <div class="col-md-6">
-                        <form action="{{ route('supplier.item.payment') }}" method="post">
-                            @csrf
-                            <input type="hidden" value="{{ $supplier->id }}" name="supplier_id" id="supplier_id">
-                            <div class="card">
-                                <div class="card-body">
-                                    <span style="font-size: 24px;">
-                                        Total Amount :-
-                                        <strong>₹{{ $totalAmount }}</strong><br>
-                                        Remaining Balance :-
-                                        <strong>₹{{ $totalAmount - $totalPayment }}</strong>
-                                    </span>
-                                    <div class="row">
-                                        <div class="col-md-6">
-                                            <div class="mb-3">
-                                                <label for="order_no">Amount</label>
-                                                <input type="text" name="amount"
-                                                    class="form-control only-number @error('amount') is-invalid	@enderror"
-                                                    placeholder="Amount">
-                                                @error('amount')
-                                                    <p class="invalid-feedback">{{ $message }}</p>
-                                                @enderror
-                                            </div>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <div class="mb-3">
-                                                <label for="payment_method">Payment Method<span
-                                                        style="color: red">*</span></label>
-                                                <select name="payment_method"
-                                                    class="form-control @error('payment_method') is-invalid	@enderror"
-                                                    id="payment_method">
-                                                    <option value="cash">Cash</option>
-                                                    <option value="online">Online</option>
-                                                </select>
-                                                @error('payment_method')
-                                                    <p class="invalid-feedback">{{ $message }}</p>
-                                                @enderror
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <button type="submit" class="btn btn-success">Submit</button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="col-md-6">
-                        <section class="content">
-                            <!-- Default box -->
-                            <div class="container-fluid">
-                                <div class="card">
-                                    <div class="card-body table-responsive p-0">
-                                        <table class="table table-hover text-nowrap">
-                                            <thead>
-                                                <tr>
-                                                    <th>Date</th>
-                                                    <th>Amount</th>
-                                                    <th>Discount</th>
-                                                    <th>Payment Method</th>
-                                                    <th></th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @if ($itemDetails->isNotEmpty())
-                                                    @foreach ($itemDetails as $item)
-                                                        <tr>
-                                                            <td>{{ date('d-m-Y', strtotime($item->created_at)) }}</td>
-                                                            <td>{{ !empty($item->amount) ? '₹' . $item->amount : '' }}
-                                                            <td>{{ !empty($item->discount) ? '₹' . $item->discount : '' }}
-                                                            </td>
-                                                            <td>{{ $item->payment_method }}</td>
-                                                            <td>
-                                                                <a href="javascript:void()"
-                                                                    onclick="deleteItemDetail({{ $item->id }},'{{ $supplier->guid }}')"
-                                                                    class="text-danger w-4 h-4 mr-1">
-                                                                    <svg wire:loading.remove.delay="" wire:target=""
-                                                                        class="filament-link-icon w-4 h-4 mr-1"
-                                                                        xmlns="http://www.w3.org/2000/svg"
-                                                                        viewBox="0 0 20 20" fill="currentColor"
-                                                                        aria-hidden="true">
-                                                                        <path ath fill-rule="evenodd"
-                                                                            d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-                                                                            clip-rule="evenodd"></path>
-                                                                    </svg>
-                                                                </a>
-                                                            </td>
-                                                        </tr>
-                                                    @endforeach
-                                                @else
-                                                    <tr>
-                                                        <td colspan="5" align="center">Data not found.</td>
-                                                    </tr>
-                                                @endif
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                            <!-- /.card -->
-                        </section>
-                    </div>
-                </div>
-
-            </div>
-            <!-- /.card -->
-        </section>
-    @endif
-
+    </div>
 @endsection
-
 
 @section('script')
     <script>
-        function deleteItem(guid, supplierGuid) {
-            var url = "{{ route('supplier.item.delete', 'GUID') }}";
-            var newUrl = url.replace('GUID', guid);
+        $('#pp-supplier-pay').on('change', '.pp-method input[type=radio]', function() {
+            $(this).closest('.pp-method').find('label').removeClass('active');
+            $(this).closest('label').addClass('active');
+        });
 
-            var urlO = "{{ route('supplier.item', 'OID') }}";
-            var newUrlO = urlO.replace('OID', supplierGuid);
+        $('#pay-full').on('click', function() {
+            $('#amount').val($(this).data('amount')).focus();
+        });
 
-            if (confirm('Are you sure want to delete')) {
-                $.ajax({
-                    url: newUrl,
-                    type: 'delete',
-                    data: {},
-                    dataType: 'json',
-                    headers: {
-                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                    },
-                    success: function(response) {
-                        if (response['status']) {
-                            window.location.href = newUrlO;
-                        }
-                    }
-                });
-            }
+        @if ($errors->any())
+            document.getElementById('make-payment').scrollIntoView();
+        @endif
+
+        function reloadAfterDelete(url, message) {
+            if (!confirm(message)) return;
+            $.ajax({
+                url: url,
+                type: 'delete',
+                dataType: 'json',
+                success: function(response) {
+                    if (response['status']) window.location.reload();
+                }
+            });
         }
 
-        function deleteItemDetail(id, supplierGuid) {
-            var url = "{{ route('supplier.item.detail.delete', 'ID') }}";
-            var newUrl = url.replace('ID', id);
+        function deleteItem(guid) {
+            reloadAfterDelete("{{ route('supplier.item.delete', 'GUID') }}".replace('GUID', guid),
+                'Are you sure you want to delete this item?');
+        }
 
-            var urlO = "{{ route('supplier.item', 'OID') }}";
-            var newUrlO = urlO.replace('OID', supplierGuid);
-
-            if (confirm('Are you sure want to delete')) {
-                $.ajax({
-                    url: newUrl,
-                    type: 'delete',
-                    data: {},
-                    dataType: 'json',
-                    headers: {
-                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                    },
-                    success: function(response) {
-                        if (response['status']) {
-                            window.location.href = newUrlO;
-                        }
-                    }
-                });
-            }
+        function deleteItemDetail(id) {
+            reloadAfterDelete("{{ route('supplier.item.detail.delete', 'ID') }}".replace('ID', id),
+                'Are you sure you want to delete this payment?');
         }
     </script>
 @endsection

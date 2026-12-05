@@ -11,6 +11,19 @@ class Order extends Model
     use HasFactory;
 
     /**
+     * is_pending_amount: 2 = delivered but not fully paid, 1 = otherwise.
+     * Recalculate after the order or its payments change.
+     */
+    public function refreshPendingFlag(): void
+    {
+        $paid = (float) OrderItem::where('order_id', $this->id)->sum('amount');
+        $payable = (float) $this->total_amount - (float) $this->discount;
+
+        $this->is_pending_amount = ($this->status === 'Delivered' && $payable > $paid) ? 2 : 1;
+        $this->save();
+    }
+
+    /**
      * Validation rules for the line-item rows posted as items[n][particular|qty|amount].
      */
     public static function itemRules(): array
@@ -49,6 +62,17 @@ class Order extends Model
             ->reject(fn($row) => $row['particular'] === '' && $row['qty'] === null && $row['amount'] === null)
             ->values()
             ->all();
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /** Payments taken against this order (walk-in orders). */
+    public function payments()
+    {
+        return $this->hasMany(OrderItem::class, 'order_id');
     }
 
     public function products()

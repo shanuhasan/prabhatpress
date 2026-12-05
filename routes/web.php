@@ -64,6 +64,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/user/{id}/edit', [UserController::class, 'edit'])->name('user.edit');
     Route::post('/user/{id}', [UserController::class, 'update'])->name('user.update');
     Route::delete('/user/{id}', [UserController::class, 'destroy'])->name('user.delete');
+    Route::post('/user/{id}/toggle', [UserController::class, 'toggle'])->name('user.toggle');
 
 
     // customers 
@@ -94,6 +95,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/items/{id}', [ItemController::class, 'update'])->name('items.update');
     Route::delete('/items/{id}', [ItemController::class, 'destroy'])->name('items.delete');
     Route::post('/items/{id}/restore', [ItemController::class, 'restore'])->name('items.restore');
+    Route::post('/items/{id}/toggle', [ItemController::class, 'toggle'])->name('items.toggle');
 
     // expenses
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
@@ -113,7 +115,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // report 
     Route::get('/report', [ReportController::class, 'index'])->name('report.index');
+    Route::get('/report/export', [ReportController::class, 'export'])->name('report.export');
     Route::get('/report/online-payment', [ReportController::class, 'onlinePayment'])->name('report.onlinePayment');
+    Route::get('/report/online-payment/export', [ReportController::class, 'onlinePaymentExport'])->name('report.onlinePayment.export');
     Route::get('/report/items', [ItemReportController::class, 'index'])->name('report.items');
     Route::get('/report/items/export', [ItemReportController::class, 'export'])->name('report.items.export');
 
@@ -134,7 +138,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::delete('/supplier/item/delete/{id}', [SupplierController::class, 'itemDelete'])->name('supplier.item.delete');
     Route::delete('/supplier/item/detail/delete/{id}', [SupplierController::class, 'itemDetailDelete'])->name('supplier.item.detail.delete');
     Route::post('/supplier-item-payment', [SupplierController::class, 'itemPayment'])->name('supplier.item.payment');
-    Route::get('/supplier/items/{id}/export', [ExportController::class, 'exportToCsv'])->name('supplier.item.export');
+    Route::get('/supplier/items/{id}/export', [SupplierController::class, 'itemsExport'])->name('supplier.item.export');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::post('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');

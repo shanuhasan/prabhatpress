@@ -42,6 +42,51 @@ trait ResolvesReportPeriod
         return [Carbon::create($year)->startOfYear(), Carbon::create($year)->endOfYear(), 'Year ' . $year];
     }
 
+    /**
+     * What to compare with:
+     * - a year → the year before; this year so far → the same days last year
+     * - a month (or this month so far) → the same days of the month before
+     * - any other range → the same number of days just before it
+     */
+    protected function previousPeriod(?Carbon $from, ?Carbon $to): array
+    {
+        if (!$from || !$to || $from->isFuture()) {
+            return [null, null];
+        }
+
+        // a period still running is compared up to today only
+        $until = $to->copy()->min(now()->endOfDay());
+
+        if ($from->isSameDay($from->copy()->startOfYear()) && $to->isSameDay($from->copy()->endOfYear())) {
+            return [$from->copy()->subYear()->startOfDay(), $until->copy()->subYearNoOverflow()->endOfDay()];
+        }
+        if ($from->isSameDay($from->copy()->startOfMonth()) && $to->lte($from->copy()->endOfMonth())) {
+            $prevFrom = $from->copy()->subMonthNoOverflow()->startOfDay();
+            $prevTo = $until->isSameDay($from->copy()->endOfMonth())
+                ? $prevFrom->copy()->endOfMonth()
+                : $until->copy()->subMonthNoOverflow()->endOfDay();
+            return [$prevFrom, $prevTo];
+        }
+
+        $days = $from->copy()->startOfDay()->diffInDays($until->copy()->startOfDay()) + 1;
+        $prevTo = $from->copy()->subDay()->endOfDay();
+
+        return [$prevTo->copy()->subDays($days - 1)->startOfDay(), $prevTo];
+    }
+
+    /** Short label for a range: "Year 2025", "Nov 2025", "01 Nov 2025 – 15 Nov 2025". */
+    protected function periodLabelFor(Carbon $from, Carbon $to): string
+    {
+        if ($from->isSameDay($from->copy()->startOfYear()) && $to->isSameDay($from->copy()->endOfYear())) {
+            return 'Year ' . $from->year;
+        }
+        if ($from->isSameDay($from->copy()->startOfMonth()) && $to->isSameDay($from->copy()->endOfMonth())) {
+            return $from->format('M Y');
+        }
+
+        return $from->isSameDay($to) ? $from->format('d M Y') : $from->format('d M Y') . ' – ' . $to->format('d M Y');
+    }
+
     private function parseDate($value): ?Carbon
     {
         if (empty($value)) {

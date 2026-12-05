@@ -2,158 +2,281 @@
 @section('title', 'Items')
 @section('items', 'active')
 @section('content')
-    <section class="content-header">
-        <div class="container-fluid my-2">
-            <div class="row mb-2">
-                <div class="col-sm-6">
-                    <h1>Items / Particulars</h1>
-                </div>
-                <div class="col-sm-6 text-right">
-                    <a href="{{ route('items.create') }}" class="btn btn-primary"><i class="fas fa-plus mr-1"></i> New
-                        Item</a>
-                </div>
+    @php
+        $filtersOn = Request::filled('keyword') || Request::filled('status') || Request::filled('usage');
+        $base = $showDeleted ? ['view' => 'deleted'] : [];
+
+        // Column header that toggles sorting, keeping the current filters.
+        $sortLink = function ($key, $label) use ($sort, $dir) {
+            $nextDir = $sort === $key ? ($dir === 'asc' ? 'desc' : 'asc') : ($key === 'name' ? 'asc' : 'desc');
+            $url = request()->fullUrlWithQuery(['sort' => $key, 'dir' => $nextDir, 'page' => null]);
+            $icon = $sort === $key ? ($dir === 'asc' ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort';
+            return '<a href="' . e($url) . '" class="pp-sort ' . ($sort === $key ? 'is-active' : '') . '">' .
+                e($label) . ' <i class="fas ' . $icon . '"></i></a>';
+        };
+    @endphp
+
+    <div class="container-fluid">
+        <div class="pp-page-head">
+            <div>
+                <span class="pp-eyebrow">{{ number_format($summary->total) }} {{ Str::plural('item', $summary->total) }}
+                    &middot; {{ number_format($summary->active) }} active{{ $filtersOn ? ' · filtered' : '' }}</span>
+                <h1>Items / Particulars</h1>
+                <p>The list you pick from on orders, with how much each one has sold.</p>
             </div>
-        </div>
-    </section>
-
-    <section class="content">
-        <div class="container-fluid">
-            @include('message')
-
-            <div class="btn-group mb-3" role="group" aria-label="Items view">
-                <a href="{{ route('items.index') }}"
-                    class="btn {{ $showDeleted ? 'btn-default' : 'btn-primary' }}">All items</a>
-                <a href="{{ route('items.index', ['view' => 'deleted']) }}"
-                    class="btn {{ $showDeleted ? 'btn-primary' : 'btn-default' }}">
-                    <i class="fas fa-trash-restore mr-1"></i> Deleted items ({{ $deletedCount }})
+            <div class="pp-page-actions">
+                <a href="{{ route('report.items') }}" class="btn btn-default">
+                    <i class="fas fa-chart-bar mr-1"></i> Item report
+                </a>
+                <a href="{{ route('items.create') }}" class="btn btn-primary">
+                    <i class="fas fa-plus mr-1"></i> New Item
                 </a>
             </div>
+        </div>
 
-            @if ($unlinked > 0 && !$showDeleted)
-                <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between">
-                    <span class="mr-3 mb-1">
-                        <strong>{{ $unlinked }}</strong> particular name(s) used in past orders aren't in this list yet.
-                        Importing adds them here. Old orders are not changed.
-                    </span>
-                    <form action="{{ route('items.import') }}" method="post" class="mb-1"
-                        onsubmit="return confirm('Add {{ $unlinked }} particular(s) from past orders to the Items list?');">
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-warning">
-                            <i class="fas fa-file-import mr-1"></i> Import from old orders
-                        </button>
-                    </form>
+        @include('message')
+
+        @if ($unlinked > 0 && !$showDeleted)
+            <div class="pp-note pp-note-warning mb-3 align-items-center">
+                <span>
+                    <i class="fas fa-file-import mr-1"></i>
+                    <strong>{{ $unlinked }}</strong> {{ Str::plural('name', $unlinked) }} typed on past orders
+                    {{ $unlinked == 1 ? "isn't" : "aren't" }} in this list yet. Importing adds them and links those
+                    orders. The orders themselves are not changed.
+                </span>
+                <form action="{{ route('items.import') }}" method="post"
+                    onsubmit="return confirm('Add {{ $unlinked }} name(s) from past orders to the Items list?');">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-warning">
+                        <i class="fas fa-file-import mr-1"></i> Import from old orders
+                    </button>
+                </form>
+            </div>
+        @endif
+
+        <!-- Summary -->
+        <div class="row">
+            <div class="col-lg-3 col-6">
+                <a href="{{ route('items.index', ['status' => 1]) }}" class="pp-stat pp-tone-primary">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">Active items</span>
+                        <span class="pp-stat-icon"><i class="fas fa-tags"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ number_format($summary->active) }}</div>
+                    <span class="pp-stat-link">Shown when adding orders</span>
+                </a>
+            </div>
+            <div class="col-lg-3 col-6">
+                <a href="{{ route('items.index', ['status' => 0]) }}" class="pp-stat pp-tone-warning">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">Inactive</span>
+                        <span class="pp-stat-icon"><i class="fas fa-eye-slash"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ number_format($summary->inactive) }}</div>
+                    <span class="pp-stat-link">Hidden from new orders</span>
+                </a>
+            </div>
+            <div class="col-lg-3 col-6">
+                <a href="{{ route('items.index', ['status' => 1, 'usage' => 'never']) }}" class="pp-stat pp-tone-info">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">Never ordered</span>
+                        <span class="pp-stat-icon"><i class="fas fa-moon"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ number_format($summary->never_used) }}</div>
+                    <span class="pp-stat-link">Active, but not on any order</span>
+                </a>
+            </div>
+            <div class="col-lg-3 col-6">
+                <a href="{{ route('items.index', ['status' => 1, 'usage' => 'no_rate']) }}" class="pp-stat pp-tone-danger">
+                    <div class="pp-stat-top">
+                        <span class="pp-stat-label">No default rate</span>
+                        <span class="pp-stat-icon"><i class="fas fa-rupee-sign"></i></span>
+                    </div>
+                    <div class="pp-stat-value">{{ number_format($summary->no_rate) }}</div>
+                    <span class="pp-stat-link">Amount isn't filled in for these</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- List -->
+        <div class="card">
+            <div class="card-header d-flex flex-wrap align-items-center justify-content-between" style="gap:.5rem">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Items view">
+                    <a href="{{ route('items.index') }}"
+                        class="btn {{ $showDeleted ? 'btn-default' : 'btn-primary' }}">Items</a>
+                    <a href="{{ route('items.index', ['view' => 'deleted']) }}"
+                        class="btn {{ $showDeleted ? 'btn-primary' : 'btn-default' }}">
+                        <i class="fas fa-trash-restore mr-1"></i> Deleted ({{ $deletedCount }})
+                    </a>
                 </div>
-            @endif
-
-            <div class="card">
-                <form action="" method="get">
+                <form action="" method="get" class="d-flex flex-wrap align-items-center pp-inline-filters" style="gap:.5rem">
                     @if ($showDeleted)
                         <input type="hidden" name="view" value="deleted">
                     @endif
-                    <div class="card-header d-flex flex-wrap align-items-center" style="gap:.5rem">
-                        <div class="input-group" style="max-width: 280px;">
-                            <input type="text" value="{{ Request::get('keyword') }}" name="keyword" class="form-control"
-                                placeholder="Search items">
-                            <div class="input-group-append">
-                                <button type="submit" class="btn btn-default"><i class="fas fa-search"></i></button>
-                            </div>
-                        </div>
-                        @unless ($showDeleted)
-                            <select name="status" class="form-control" style="max-width: 160px;"
-                                onchange="this.form.submit()">
-                                <option value="">All statuses</option>
-                                <option value="1" {{ Request::get('status') === '1' ? 'selected' : '' }}>Active</option>
-                                <option value="0" {{ Request::get('status') === '0' ? 'selected' : '' }}>Inactive
-                                </option>
-                            </select>
-                        @endunless
-                        @if (Request::get('keyword') || Request::filled('status'))
-                            <a href="{{ route('items.index', $showDeleted ? ['view' => 'deleted'] : []) }}"
-                                class="btn btn-default">Reset</a>
-                        @endif
-                        <span class="ml-auto text-muted small">{{ $items->total() }} item(s)</span>
-                    </div>
+                    <input type="hidden" name="sort" value="{{ $sort }}">
+                    <input type="hidden" name="dir" value="{{ $dir }}">
+                    <input type="text" value="{{ Request::get('keyword') }}" name="keyword" class="form-control"
+                        style="max-width:220px" placeholder="Search items">
+                    @unless ($showDeleted)
+                        <select name="status" class="form-control" style="max-width:150px" onchange="this.form.submit()">
+                            <option value="">All statuses</option>
+                            <option value="1" {{ Request::get('status') === '1' ? 'selected' : '' }}>Active</option>
+                            <option value="0" {{ Request::get('status') === '0' ? 'selected' : '' }}>Inactive</option>
+                        </select>
+                    @endunless
+                    <select name="usage" class="form-control" style="max-width:190px" onchange="this.form.submit()">
+                        @foreach (['' => 'Any usage', 'recent' => 'Ordered in last 90 days', 'idle' => 'Not ordered in 90+ days', 'never' => 'Never ordered', 'no_rate' => 'No default rate'] as $key => $label)
+                            <option value="{{ $key }}"
+                                {{ (string) Request::get('usage') === (string) $key ? 'selected' : '' }}>{{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <button type="submit" class="btn btn-default"><i class="fas fa-search"></i></button>
+                    @if ($filtersOn)
+                        <a href="{{ route('items.index', $base) }}" class="btn btn-link px-1">Reset</a>
+                    @endif
                 </form>
+            </div>
 
-                <div class="card-body table-responsive p-0">
-                    <table class="table table-hover text-nowrap">
-                        <thead>
-                            <tr>
-                                <th width="60">#</th>
-                                <th>Name</th>
-                                <th>Default rate</th>
-                                <th>Used in orders</th>
-                                <th>{{ $showDeleted ? 'Deleted' : 'Status' }}</th>
-                                <th width="{{ $showDeleted ? 120 : 100 }}">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($items as $item)
-                                <tr>
-                                    <td>{{ $items->firstItem() + $loop->index }}</td>
-                                    <td class="font-weight-bold">{{ $item->name }}</td>
-                                    <td>{{ $item->rate !== null ? money($item->rate) : '—' }}</td>
-                                    <td>{{ $item->order_products_count }}</td>
-                                    @if ($showDeleted)
-                                        <td>
-                                            <span class="badge badge-danger">Deleted</span>
-                                            <small class="text-muted ml-1">
-                                                {{ $item->deleted_at->format('d-m-Y') }}
-                                                @if ($item->deleted_by)
-                                                    by {{ getUserName($item->deleted_by) }}
-                                                @endif
-                                            </small>
-                                        </td>
-                                        <td>
-                                            <form action="{{ route('items.restore', $item->id) }}" method="post"
-                                                class="d-inline">
-                                                @csrf
-                                                <button type="submit" class="btn btn-sm btn-success">
-                                                    <i class="fas fa-undo mr-1"></i> Restore
-                                                </button>
-                                            </form>
-                                        </td>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover text-nowrap pp-report-table">
+                    <thead>
+                        <tr>
+                            <th width="50">#</th>
+                            <th>{!! $sortLink('name', 'Item') !!}</th>
+                            <th class="text-right">{!! $sortLink('rate', 'Default rate') !!}</th>
+                            <th class="text-right">{!! $sortLink('orders', 'Orders') !!}</th>
+                            <th class="text-right">Qty</th>
+                            <th class="text-right">{!! $sortLink('amount', 'Sold') !!}</th>
+                            <th>{!! $sortLink('last', 'Last ordered') !!}</th>
+                            <th>{!! $showDeleted ? $sortLink('deleted', 'Deleted') : 'Status' !!}</th>
+                            <th class="text-right" width="130">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($items as $item)
+                            @php
+                                $avg = $item->total_qty > 0 ? $item->total_amount / $item->total_qty : null;
+                                $last = $item->last_ordered ? \Carbon\Carbon::parse($item->last_ordered) : null;
+                            @endphp
+                            <tr class="{{ !$showDeleted && $item->status != 1 ? 'pp-row-muted' : '' }}">
+                                <td class="text-muted">{{ $items->firstItem() + $loop->index }}</td>
+                                <td>
+                                    @if ($item->orders_count)
+                                        <a href="{{ route('report.items', ['keyword' => $item->name, 'year' => 'all']) }}"
+                                            class="font-weight-bold text-reset" title="See this item in the item report">{{ $item->name }}</a>
                                     @else
-                                        <td>
-                                            @if ($item->status == 1)
-                                                <span class="badge badge-success">Active</span>
-                                            @else
-                                                <span class="badge badge-danger">Inactive</span>
-                                            @endif
-                                        </td>
-                                        <td>
-                                            <a href="{{ route('items.edit', $item->id) }}" class="mr-2"
-                                                title="Edit">
-                                                <i class="fas fa-pen"></i>
-                                            </a>
-                                            <a href="javascript:void(0)" class="text-danger" title="Delete"
-                                                onclick="deleteItem({{ $item->id }}, {{ $item->order_products_count }})">
-                                                <i class="fas fa-trash-alt"></i>
-                                            </a>
-                                        </td>
+                                        <span class="font-weight-bold">{{ $item->name }}</span>
                                     @endif
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" align="center">Record Not Found</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                <div class="card-footer clearfix">
+                                </td>
+                                <td class="text-right">
+                                    @if ($item->rate !== null)
+                                        {{ money($item->rate) }}
+                                    @else
+                                        <span class="text-muted">—</span>
+                                    @endif
+                                </td>
+                                <td class="text-right">
+                                    @if ($item->orders_count)
+                                        <a href="{{ route('orders.index', ['search' => $item->name]) }}"
+                                            class="text-reset" title="Open these orders">{{ number_format($item->orders_count) }}</a>
+                                    @else
+                                        <span class="text-muted">0</span>
+                                    @endif
+                                </td>
+                                <td class="text-right">{{ $item->total_qty ? number_format($item->total_qty) : '—' }}</td>
+                                <td class="text-right">
+                                    @if ($item->total_amount)
+                                        <strong>{{ money($item->total_amount) }}</strong>
+                                        @if ($avg !== null)
+                                            <div class="small text-muted"
+                                                title="Average amount per qty{{ $item->rate !== null ? ' (default rate ' . money($item->rate) . ')' : '' }}">
+                                                avg {{ money(round($avg, 2)) }}</div>
+                                        @endif
+                                    @else
+                                        <span class="text-muted">—</span>
+                                    @endif
+                                </td>
+                                <td class="text-muted">
+                                    @if ($last)
+                                        {{ $last->format('d-m-Y') }}
+                                        <div class="small">{{ $last->diffForHumans() }}</div>
+                                    @else
+                                        Never
+                                    @endif
+                                </td>
+                                @if ($showDeleted)
+                                    <td>
+                                        <span class="badge badge-danger">Deleted</span>
+                                        <div class="small text-muted">
+                                            {{ $item->deleted_at->format('d-m-Y') }}
+                                            @if ($item->deleted_by)
+                                                by {{ getUserName($item->deleted_by) }}
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td class="text-right">
+                                        <form action="{{ route('items.restore', $item->id) }}" method="post" class="d-inline">
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-success">
+                                                <i class="fas fa-undo mr-1"></i> Restore
+                                            </button>
+                                        </form>
+                                    </td>
+                                @else
+                                    <td>
+                                        <form action="{{ route('items.toggle', $item->id) }}" method="post" class="d-inline">
+                                            @csrf
+                                            <button type="submit"
+                                                class="pp-switch {{ $item->status == 1 ? 'is-on' : '' }}"
+                                                title="{{ $item->status == 1 ? 'Active: click to hide from new orders' : 'Inactive: click to show in new orders' }}">
+                                                <span class="pp-switch-knob"></span>
+                                                {{ $item->status == 1 ? 'Active' : 'Inactive' }}
+                                            </button>
+                                        </form>
+                                    </td>
+                                    <td class="text-right">
+                                        <a href="{{ route('items.edit', $item->id) }}" class="btn btn-sm btn-default"
+                                            title="Edit"><i class="fas fa-pen"></i></a>
+                                        <button type="button" class="btn btn-sm btn-default text-danger" title="Delete"
+                                            onclick="deleteItem({{ $item->id }}, {{ (int) $item->orders_count }})"><i
+                                                class="fas fa-trash"></i></button>
+                                    </td>
+                                @endif
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="9" class="text-center text-muted py-4">
+                                    @if ($filtersOn)
+                                        No items match these filters.
+                                    @elseif ($showDeleted)
+                                        No deleted items.
+                                    @else
+                                        No items yet. <a href="{{ route('items.create') }}">Add the first one</a>.
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer d-flex flex-wrap align-items-center justify-content-between" style="gap:.5rem">
+                <small class="text-muted">{{ number_format($items->total()) }}
+                    {{ Str::plural('item', $items->total()) }}{{ $filtersOn ? ' match' : '' }} &middot; sold amounts are
+                    across all orders, before order discounts</small>
+                @if ($items->hasPages())
                     {{ $items->links('pagination::bootstrap-5') }}
-                </div>
+                @endif
             </div>
         </div>
-    </section>
+    </div>
 @endsection
 
 @section('script')
     <script>
-        function deleteItem(id, used) {
+        function deleteItem(id, orders) {
             var msg = 'Delete this item? It will be hidden from the list and from new orders, and can be restored later from Deleted items.' +
-                (used > 0 ? '\n\nIt is used in ' + used + ' order row(s); those orders will still show it as saved.' : '');
+                (orders > 0 ? '\n\nIt is on ' + orders + ' order(s); those orders will still show it as saved.' : '');
             if (!confirm(msg)) return;
 
             $.ajax({
@@ -161,9 +284,8 @@
                 type: 'delete',
                 dataType: 'json',
                 success: function(response) {
-                    if (response['status']) {
-                        window.location.href = "{{ route('items.index') }}";
-                    }
+                    // stay on the same filters / page
+                    if (response['status']) window.location.reload();
                 }
             });
         }
