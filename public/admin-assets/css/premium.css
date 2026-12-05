@@ -854,3 +854,6 @@ a.pp-stat:hover .pp-stat-link { color: var(--pp-primary); gap: .55rem; }
     .content-wrapper { margin: 0 !important; background: #fff !important; }
     .card { box-shadow: none !important; }
 }
+
+/* Panel that keeps its own height (side columns next to a long form) */
+.pp-panel.pp-panel-auto { height: auto; }

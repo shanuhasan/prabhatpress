@@ -270,8 +270,30 @@ class CustomerController extends Controller
 
     public function orderCreate($id)
     {
-        $customerId = $id;
-        return view('customer.order-create', compact('customerId'));
+        $customer = Customer::findOrFail($id);
+
+        return view('customer.order-create', [
+            'customer' => $customer,
+            'customerId' => $customer->id,
+            'account' => $this->accountSummary($customer->id),
+        ]);
+    }
+
+    /** Customer account totals (same formula as the customer orders page). */
+    private function accountSummary($customerId): array
+    {
+        $orders = (float) Order::where('customer_id', $customerId)->sum('total_amount');
+        $orderDiscount = (float) Order::where('customer_id', $customerId)->sum('discount');
+        $paid = (float) OrderItem::where('customer_id', $customerId)->sum('amount');
+        $payDiscount = (float) OrderItem::where('customer_id', $customerId)->sum('discount');
+
+        return [
+            'orders_count' => Order::where('customer_id', $customerId)->count(),
+            'orders' => $orders,
+            'discount' => $orderDiscount + $payDiscount,
+            'paid' => $paid,
+            'balance' => $orders - $orderDiscount - $paid - $payDiscount,
+        ];
     }
 
     public function orderStore(Request $request)
@@ -280,9 +302,10 @@ class CustomerController extends Controller
 
         $validator = Validator::make($request->all(), [
             'order_no' => 'required|unique:orders',
-            'customer_id' => 'required',
-            'status' => 'required',
-        ] + Order::itemRules(), Order::itemMessages());
+            'customer_id' => 'required|exists:customers,id',
+            'status' => 'required|in:' . implode(',', array_keys(statusList())),
+            'delivery_at' => 'nullable|date',
+        ] + Order::itemRules(), Order::itemMessages() + ['order_no.unique' => 'This order no. is already used.', 'delivery_at.date' => 'Enter a valid delivery date.']);
 
         if ($validator->passes()) {
             $model = new Order();
@@ -304,22 +327,20 @@ class CustomerController extends Controller
 
     public function orderEdit($customerId, $orderId)
     {
+        $customer = Customer::findOrFail($customerId);
+        $order = Order::where('id', $orderId)->where('customer_id', $customer->id)->first();
 
-        $order = Order::where('id', $orderId)
-            ->where('customer_id', $customerId)
-            ->first();
         if (empty($order)) {
-            return redirect()->route('orders.index');
+            return redirect()->route('customer.order', $customer->id)->with('error', 'Order not found.');
         }
 
-        $orderDetail = OrderItem::where('order_id', $order->id)->get();
-
-        $data['order'] = $order;
-        $data['orderDetail'] = $orderDetail;
-        $data['customerId'] = $customerId;
-        $data['items'] = $order->formItems();
-
-        return view('customer.order-edit', $data);
+        return view('customer.order-edit', [
+            'customer' => $customer,
+            'customerId' => $customer->id,
+            'order' => $order,
+            'items' => $order->formItems(),
+            'account' => $this->accountSummary($customer->id),
+        ]);
     }
 
     public function orderUpdate($id, Request $request)
@@ -333,8 +354,9 @@ class CustomerController extends Controller
         $request->merge(['items' => Order::cleanItems($request->input('items'))]);
 
         $validator = Validator::make($request->all(), [
-            'status' => 'required',
-        ] + Order::itemRules(), Order::itemMessages());
+            'status' => 'required|in:' . implode(',', array_keys(statusList())),
+            'delivery_at' => 'nullable|date',
+        ] + Order::itemRules(), Order::itemMessages() + ['delivery_at.date' => 'Enter a valid delivery date.']);
 
         if ($validator->passes()) {
 
