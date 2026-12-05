@@ -837,6 +837,17 @@ a.pp-stat:hover .pp-stat-link { color: var(--pp-primary); gap: .55rem; }
     .pp-items-summary { min-width: 100%; }
 }
 
+/* ---------- Item report ---------- */
+.pp-sort { color: inherit !important; text-decoration: none !important; white-space: nowrap; }
+.pp-sort i { opacity: .35; margin-left: .2rem; }
+.pp-sort.is-active { color: var(--pp-primary) !important; }
+.pp-sort.is-active i { opacity: 1; }
+.pp-report-table tfoot th { background: var(--pp-surface-2); border-top: 2px solid var(--pp-border) !important; font-size: .85rem; color: var(--pp-ink); padding: .85rem 1rem; }
+.pp-share { display: flex; align-items: center; gap: .6rem; }
+.pp-share-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--pp-surface-2); border: 1px solid var(--pp-border); overflow: hidden; }
+.pp-share-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--pp-primary), #6d5dfc); }
+.pp-share small { width: 44px; text-align: right; color: var(--pp-muted); font-variant-numeric: tabular-nums; font-weight: 600; }
+
 /* ---------- Print ---------- */
 @media print {
     .main-header, .main-sidebar, .main-footer { display: none !important; }

@@ -35,6 +35,12 @@
                         <p>Reports</p>
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a href="{{ route('report.items') }}" class="nav-link @yield('itemReport')">
+                        <i class="nav-icon fas fa-chart-bar"></i>
+                        <p>Item Report</p>
+                    </a>
+                </li>
 
                 <li class="nav-header">Business</li>
                 <li class="nav-item">

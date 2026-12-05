@@ -9,6 +9,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ItemController;
+use App\Http\Controllers\ItemReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\SaleController;
@@ -113,6 +114,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     // report 
     Route::get('/report', [ReportController::class, 'index'])->name('report.index');
     Route::get('/report/online-payment', [ReportController::class, 'onlinePayment'])->name('report.onlinePayment');
+    Route::get('/report/items', [ItemReportController::class, 'index'])->name('report.items');
+    Route::get('/report/items/export', [ItemReportController::class, 'export'])->name('report.items.export');
 
     // suppliers 
     Route::get('/supplier', [SupplierController::class, 'index'])->name('supplier.index');
