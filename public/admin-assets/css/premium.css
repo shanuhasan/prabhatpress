@@ -943,3 +943,7 @@ a.pp-stat:hover .pp-stat-link { color: var(--pp-primary); gap: .55rem; }
 .pp-mini-bars .is-in { background: var(--pp-success); }
 .pp-mini-bars .is-out { background: var(--pp-danger); opacity: .75; }
 @media print { .no-print { display: none !important; } }
+
+/* Expenses list: a header row per day with that day's total */
+.pp-day-row td { background: #f8fafc; border-top: 2px solid #e2e8f0 !important; padding-top: .55rem !important; padding-bottom: .55rem !important; font-size: .85rem; }
+.pp-day-row:hover td { background: #f8fafc !important; }

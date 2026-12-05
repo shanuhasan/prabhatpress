@@ -9,6 +9,33 @@
         $filtersOn = $method || Request::filled('account') || Request::filled('keyword') || Request::filled('type');
         $type = Request::get('type');
         $total = (float) $summary->total;
+        $periodQuery = Request::only(['from_date', 'to_date', 'year']);
+        $accountParam = Request::get('account');
+        $accountLabel = $accountParam === null || $accountParam === '' ? null : ((int) $accountParam ? getUserName($accountParam) : 'No account');
+
+        // for expenses, going down is the good direction
+        $change = function ($current, $before) {
+            if ($before === null) {
+                return '';
+            }
+            if ($before <= 0) {
+                return $current > 0 ? '<span class="pp-chg is-new">new</span>' : '';
+            }
+            $pct = (($current - $before) * 100) / $before;
+            if (abs($pct) < 0.5) {
+                return '<span class="pp-chg">same</span>';
+            }
+            return '<span class="pp-chg ' . ($pct < 0 ? 'is-up' : 'is-down') . '" title="vs before"><i class="fas fa-arrow-' .
+                ($pct > 0 ? 'up' : 'down') . '"></i> ' . number_format(abs($pct), abs($pct) < 10 ? 1 : 0) . '%</span>';
+        };
+
+        $quick = [
+            'Today' => [today(), today()],
+            'Yesterday' => [today()->subDay(), today()->subDay()],
+            'This month' => [today()->startOfMonth(), today()],
+            'Last month' => [today()->subMonthNoOverflow()->startOfMonth(), today()->subMonthNoOverflow()->endOfMonth()],
+        ];
+        $prevTotal = $prevSummary ? (float) $prevSummary->total : null;
     @endphp
 
     <div class="container-fluid">
@@ -19,8 +46,11 @@
                 <p>Money spent: shop, home and personal expenses.</p>
             </div>
             <div class="pp-page-actions">
-                <a href="{{ route('report.index') }}" class="btn btn-default">
+                <a href="{{ route('report.index', $periodQuery) }}" class="btn btn-default">
                     <i class="fas fa-chart-pie mr-1"></i> Report
+                </a>
+                <a href="{{ route('expenses.export', request()->query()) }}" class="btn btn-default">
+                    <i class="fas fa-file-csv mr-1"></i> CSV
                 </a>
                 <a href="{{ route('expenses.create') }}" class="btn btn-primary">
                     <i class="fas fa-plus mr-1"></i> Add Expense
@@ -101,15 +131,16 @@
                     <div class="d-flex flex-wrap align-items-center" style="gap:.5rem">
                         <button type="submit" class="btn btn-primary"><i class="fas fa-filter mr-1"></i> Apply</button>
                         <a href="{{ route('expenses.index') }}" class="btn btn-default">Reset</a>
-                        <a href="{{ route('expenses.index', ['from_date' => today()->toDateString(), 'to_date' => today()->toDateString()]) }}"
-                            class="btn btn-link">Today</a>
-                        <a href="{{ route('expenses.index', ['from_date' => today()->startOfMonth()->toDateString(), 'to_date' => today()->toDateString()]) }}"
-                            class="btn btn-link px-0">This month</a>
+                        @foreach ($quick as $label => [$qFrom, $qTo])
+                            <a href="{{ route('expenses.index', ['from_date' => $qFrom->toDateString(), 'to_date' => $qTo->toDateString()]) }}"
+                                class="btn btn-link px-1">{{ $label }}</a>
+                        @endforeach
+                        <a href="{{ route('expenses.index', ['year' => date('Y')]) }}" class="btn btn-link px-1">This year</a>
                         @if ($usingDates)
                             <small class="text-muted ml-2">Dates are set, so Year is ignored.</small>
                         @endif
-                        @if (Request::filled('account'))
-                            <span class="badge badge-info ml-2 p-2">Account: {{ getUserName(Request::get('account')) }}
+                        @if ($accountLabel)
+                            <span class="badge badge-info ml-2 p-2">Account: {{ $accountLabel }}
                                 <a href="{{ request()->fullUrlWithQuery(['account' => null, 'page' => null]) }}"
                                     class="text-white ml-1">&times;</a></span>
                         @endif
@@ -118,19 +149,31 @@
             </form>
         </div>
 
+        @if ($prevLabel)
+            <div class="pp-note mb-3">
+                <span><i class="fas fa-exchange-alt mr-1"></i> Compared with <strong>{{ $prevLabel }}</strong>: spent
+                    <strong>{{ money($prevTotal) }}</strong>{{ $filtersOn ? ' (same filters)' : '' }}
+                    @if ($prevTotal !== null && abs($total - $prevTotal) >= 1)
+                        · {{ money(abs($total - $prevTotal)) }} {{ $total > $prevTotal ? 'more' : 'less' }} now
+                    @endif
+                </span>
+            </div>
+        @endif
+
         <!-- Summary -->
         <div class="row">
             <div class="col-lg-4 col-md-6">
                 <div class="pp-hero">
                     <div>
                         <span class="pp-eyebrow">Total expenses</span>
-                        <h3>{{ $periodLabel }}</h3>
+                        <h3>{{ $periodLabel }} {!! $change($total, $prevTotal) !!}</h3>
                         <div class="pp-hero-value is-negative">{{ money($total) }}</div>
                     </div>
                     <div class="pp-hero-meta">
                         <div>Expenses<strong>{{ number_format($summary->expenses_count) }}</strong></div>
                         <div>Average<strong>{{ $summary->expenses_count ? money(round($total / $summary->expenses_count)) : money(0) }}</strong>
                         </div>
+                        <div>Biggest<strong>{{ money($summary->biggest) }}</strong></div>
                     </div>
                 </div>
             </div>
@@ -152,10 +195,11 @@
                             <strong>{{ money($summary->cash) }}</strong>
                         </a>
                         @forelse ($byAccount as $acc)
-                            <a href="{{ request()->fullUrlWithQuery(['method' => 'Online', 'account' => $acc->from_account, 'page' => null]) }}"
+                            <a href="{{ request()->fullUrlWithQuery(['method' => 'Online', 'account' => $acc->acc, 'page' => null]) }}"
                                 class="pp-row text-reset">
-                                <span><i class="pp-dot" style="background:var(--pp-info)"></i> Online &middot;
-                                    {{ getUserName($acc->from_account) }}</span>
+                                <span><i class="pp-dot" style="background:{{ $acc->acc ? 'var(--pp-info)' : '#d97706' }}"></i> Online &middot;
+                                    {{ $acc->acc ? getUserName($acc->acc) : 'No account' }}
+                                    <small class="text-muted">&times;{{ $acc->expenses }}</small></span>
                                 <strong>{{ money($acc->amount) }}</strong>
                             </a>
                         @empty
@@ -189,6 +233,7 @@
                                         @if ($type === $t->type_name)
                                             <i class="fas fa-check-circle text-primary"></i>
                                         @endif
+                                        {!! $change((float) $t->amount, $t->prev_amount) !!}
                                     </span>
                                     <strong>{{ money($t->amount) }}</strong>
                                 </div>
@@ -204,6 +249,42 @@
                 </div>
             </div>
         </div>
+
+        @if ($topParticulars->count() > 1)
+            <!-- Spent most on -->
+            <div class="pp-panel">
+                <div class="pp-panel-head">
+                    <span class="pp-stat-icon" style="background:var(--pp-primary-50);color:var(--pp-primary)"><i
+                            class="fas fa-receipt"></i></span>
+                    <div>
+                        <h3>Spent most on</h3>
+                        <small>Same particular added together &middot; click to see those entries</small>
+                    </div>
+                </div>
+                <div class="pp-panel-body">
+                    <div class="row">
+                        @foreach ($topParticulars as $p)
+                            @php $share = $total > 0 ? $p->amount * 100 / $total : 0; @endphp
+                            <div class="col-lg-6">
+                                <a href="{{ request()->fullUrlWithQuery(['keyword' => $p->name, 'page' => null]) }}"
+                                    class="pp-row text-reset d-block">
+                                    <div class="d-flex justify-content-between" style="gap:1rem">
+                                        <span class="text-truncate"><strong>{{ $p->name }}</strong>
+                                            <small class="text-muted">&times;{{ $p->times }} · last
+                                                {{ \Carbon\Carbon::parse($p->last_at)->format('d M') }}</small></span>
+                                        <strong>{{ money($p->amount) }}</strong>
+                                    </div>
+                                    <div class="pp-share mt-1">
+                                        <div class="pp-share-bar"><span style="width: {{ round($share, 1) }}%; background: var(--pp-danger)"></span></div>
+                                        <small>{{ number_format($share, 1) }}%</small>
+                                    </div>
+                                </a>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        @endif
 
         <!-- List -->
         <div class="card">
@@ -232,7 +313,25 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php $lastDay = null; @endphp
                         @forelse ($expenses as $item)
+                            @php $day = optional($item->created_at)->toDateString(); @endphp
+                            @if ($day && $day !== $lastDay)
+                                @php
+                                    $lastDay = $day;
+                                    $dt = $dayTotals->get($day);
+                                @endphp
+                                <tr class="pp-day-row">
+                                    <td colspan="3">
+                                        <i class="far fa-calendar mr-1"></i>
+                                        <strong>{{ $item->created_at->format('d M Y') }}</strong>
+                                        <span class="text-muted">· {{ $item->created_at->isToday() ? 'Today' : ($item->created_at->isYesterday() ? 'Yesterday' : $item->created_at->format('l')) }}
+                                            · {{ $dt->expenses ?? 0 }} {{ Str::plural('expense', $dt->expenses ?? 0) }}</span>
+                                    </td>
+                                    <td class="text-right"><strong>{{ money($dt->amount ?? 0) }}</strong></td>
+                                    <td colspan="5"></td>
+                                </tr>
+                            @endif
                             <tr>
                                 <td class="text-muted">{{ $expenses->firstItem() + $loop->index }}</td>
                                 <td>
@@ -247,7 +346,14 @@
                                     <span class="badge {{ $item->payment_method === 'Online' ? 'badge-info' : 'badge-success' }}">
                                         {{ $item->payment_method ?: '—' }}</span>
                                 </td>
-                                <td>{{ $item->payment_method === 'Online' && $item->from_account ? getUserName($item->from_account) : '—' }}
+                                <td>
+                                    @if ($item->payment_method !== 'Online')
+                                        —
+                                    @elseif ($item->from_account)
+                                        {{ getUserName($item->from_account) }}
+                                    @else
+                                        <span class="badge badge-warning">No account</span>
+                                    @endif
                                 </td>
                                 <td><span class="badge badge-light">{{ $item->type ?: 'Expense' }}</span></td>
                                 <td class="text-muted">{{ $item->created_by ? getUserName($item->created_by) : '—' }}</td>
@@ -255,7 +361,9 @@
                                     <a href="{{ route('expenses.edit', $item->id) }}" class="btn btn-sm btn-default"
                                         title="Edit"><i class="fas fa-pen"></i></a>
                                     <button type="button" class="btn btn-sm btn-default text-danger" title="Delete"
-                                        onclick="deleteExpense({{ $item->id }})"><i class="fas fa-trash"></i></button>
+                                        data-delete="{{ $item->id }}"
+                                        data-label="{{ $item->particular }} — {{ money($item->amount) }} on {{ optional($item->created_at)->format('d-m-Y') }}"><i
+                                            class="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         @empty
@@ -290,16 +398,23 @@
 
 @section('script')
     <script>
-        function deleteExpense(id) {
-            if (!confirm('Are you sure you want to delete this expense?')) return;
+        $(document).on('click', '[data-delete]', function() {
+            var btn = $(this);
+            if (btn.prop('disabled')) return;
+            if (!confirm('Delete this expense?\n\n' + btn.data('label') + '\n\nThis cannot be undone.')) return;
+            btn.prop('disabled', true);
             $.ajax({
-                url: "{{ route('expenses.delete', 'ID') }}".replace('ID', id),
+                url: "{{ route('expenses.delete', 'ID') }}".replace('ID', btn.data('delete')),
                 type: 'delete',
                 dataType: 'json',
                 success: function(response) {
                     if (response['status']) window.location.reload();
+                },
+                error: function() {
+                    btn.prop('disabled', false);
+                    alert('Could not delete. Please refresh the page and try again.');
                 }
             });
-        }
+        });
     </script>
 @endsection

@@ -124,6 +124,13 @@
             </form>
         </div>
 
+        @if ($prevLabel)
+            <div class="pp-note mb-3">
+                <span><i class="fas fa-exchange-alt mr-1"></i> Compared with <strong>{{ $prevLabel }}</strong>: received
+                    <strong>{{ money($totals->prev_in) }}</strong> online{{ $accountName ? ' into ' . $accountName : '' }}</span>
+            </div>
+        @endif
+
         <!-- Summary -->
         <div class="row">
             <div class="col-lg-4 col-md-6">
@@ -139,12 +146,6 @@
                         <div>Net<strong>{{ money($net) }}</strong></div>
                     </div>
                 </div>
-                @if ($prevLabel)
-                    <div class="pp-note mb-3">
-                        <span><i class="fas fa-exchange-alt mr-1"></i> {{ $prevLabel }}: received
-                            <strong>{{ money($totals->prev_in) }}</strong></span>
-                    </div>
-                @endif
             </div>
 
             <div class="col-lg-8 col-md-6">
