@@ -61,7 +61,7 @@
                                         <input type="text" id="order_no" class="form-control" readonly
                                             value="{{ $order->order_no }}" title="Order no. can't be changed">
                                     @else
-                                        <input type="text" name="order_no" id="order_no"
+                                        <input type="text" name="order_no" id="order_no" autofocus
                                             class="form-control text-to-upper @error('order_no') is-invalid @enderror"
                                             placeholder="e.g. 1024" value="{{ old('order_no') }}">
                                         @error('order_no')
@@ -117,7 +117,6 @@
                                 <div class="mb-3">
                                     <label for="customer_name">Name <span class="text-danger">*</span></label>
                                     <input type="text" name="customer_name" id="customer_name"
-                                        {{ $editing ? '' : 'autofocus' }}
                                         class="form-control text-to-upper @error('customer_name') is-invalid @enderror"
                                         placeholder="Customer name" value="{{ $val('customer_name') }}">
                                     @error('customer_name')

@@ -233,11 +233,21 @@
                         createTag: function(params) {
                             var term = $.trim(params.term).replace(/\s+/g, ' ').toUpperCase();
                             if (term === '') return null;
+                            // Typed text is exactly an existing item: no "new" entry, the item itself is picked.
+                            var exists = $select.find('option').filter(function() {
+                                return $.trim(this.text).replace(/\s+/g, ' ').toUpperCase() === term;
+                            }).length;
+                            if (exists) return null;
                             return {
                                 id: term,
                                 text: term,
                                 newTag: true
                             };
+                        },
+                        // Matching items come first (so Enter picks a match); "new" goes last,
+                        // and is the only choice when nothing matches.
+                        insertTag: function(data, tag) {
+                            data.push(tag);
                         },
                         templateResult: function(data) {
                             if (!data.id) return data.text;
