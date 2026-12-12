@@ -360,6 +360,53 @@
                     }
                 });
 
+                // ---------- Particular: open on focus, type to search ----------
+                // Tabbing into Particular opens the dropdown so you can type straight away.
+                // Mouse clicks are left to select2 (it opens on click itself), and the focus
+                // select2 puts back on the box right after it closes is ignored.
+                var mouseDown = false;
+                $box.on('mousedown', '.select2-selection', function() {
+                    mouseDown = true;
+                    setTimeout(function() { mouseDown = false; }, 300);
+                });
+                $box.on('select2:closing', '.pp-item-particular', function() {
+                    var $sel = $(this).data('justClosed', true);
+                    setTimeout(function() { $sel.data('justClosed', false); }, 300);
+                });
+                $box.on('focus', '.pp-item-row .select2-selection--single', function() {
+                    if (mouseDown) return;
+                    var $sel = $(this).closest('td').find('select.pp-item-particular');
+                    if ($sel.data('justClosed') || $sel.prop('disabled')) return;
+                    if (!$sel.data('select2') || $sel.data('select2').isOpen()) return;
+                    $sel.select2('open');
+                });
+
+                // jQuery 3.6 + Select2 4.0.13 bug: the search box isn't focused on open,
+                // so typed keys went nowhere. Focus it ourselves.
+                function searchField() {
+                    return document.querySelector('.select2-container--open .select2-search__field');
+                }
+                $box.on('select2:open', '.pp-item-particular', function() {
+                    setTimeout(function() {
+                        var f = searchField();
+                        if (f) f.focus();
+                    }, 0);
+                });
+
+                // A letter/number pressed on the Particular box (open or closed) goes into the search.
+                $box.on('keydown', '.pp-item-row .select2-selection--single', function(e) {
+                    if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || e.key === ' ') return;
+                    var $sel = $(this).closest('td').find('select.pp-item-particular');
+                    if (!$sel.data('select2')) return;
+                    e.preventDefault();
+                    if (!$sel.data('select2').isOpen()) $sel.select2('open');
+                    var f = searchField();
+                    if (!f) return;
+                    f.focus();
+                    f.value += e.key;
+                    $(f).trigger('input');
+                });
+
                 $form.on('input change', '.discount, .advance_amount', recalc);
 
                 // ---------- Quick create item ----------
