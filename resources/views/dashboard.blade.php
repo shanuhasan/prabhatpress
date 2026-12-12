@@ -168,7 +168,7 @@
         </div>
 
         <!-- Work + money -->
-        <div class="row">
+        <!-- <div class="row">
             <div class="col-lg-7">
                 <div class="pp-panel">
                     <div class="pp-panel-head">
@@ -259,10 +259,10 @@
                 </div>
 
             </div>
-        </div>
+        </div> -->
 
         <!-- Trends -->
-        <div class="pp-section-title mt-2">Trends</div>
+        <!-- <div class="pp-section-title mt-2">Trends</div>
         <div class="row">
             <div class="col-lg-7">
                 <div class="pp-panel">
@@ -323,7 +323,7 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </div> -->
 
         <!-- Orders pipeline -->
         <div class="pp-section-title mt-2">All orders &middot; {{ number_format($totalOrder) }}</div>

@@ -46,47 +46,6 @@
 
         <div class="row">
             <div class="col-lg-8">
-                <!-- Customer -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title mb-0"><i class="fas fa-user mr-2 text-muted"></i>Customer</h3>
-                    </div>
-                    <div class="card-body pb-1">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="customer_name">Name <span class="text-danger">*</span></label>
-                                    <input type="text" name="customer_name" id="customer_name"
-                                        {{ $editing ? '' : 'autofocus' }}
-                                        class="form-control text-to-upper @error('customer_name') is-invalid @enderror"
-                                        placeholder="Customer name" value="{{ $val('customer_name') }}">
-                                    @error('customer_name')
-                                        <p class="invalid-feedback">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="phone">Phone</label>
-                                    <input type="text" name="phone" id="phone" inputmode="numeric"
-                                        class="form-control only-number @error('phone') is-invalid @enderror"
-                                        placeholder="Mobile number" value="{{ $val('phone') }}">
-                                    @error('phone')
-                                        <p class="invalid-feedback">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                            <!-- <div class="col-md-12">
-                                <div class="mb-3">
-                                    <label for="address">Address</label>
-                                    <textarea name="address" id="address" rows="2" class="form-control text-to-upper"
-                                        placeholder="Address (optional)">{{ $val('address') }}</textarea>
-                                </div>
-                            </div> -->
-                        </div>
-                    </div>
-                </div>
-
                 <!-- Order details -->
                 <div class="card">
                     <div class="card-header">
@@ -143,6 +102,47 @@
                                     @enderror
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Customer -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title mb-0"><i class="fas fa-user mr-2 text-muted"></i>Customer</h3>
+                    </div>
+                    <div class="card-body pb-1">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="customer_name">Name <span class="text-danger">*</span></label>
+                                    <input type="text" name="customer_name" id="customer_name"
+                                        {{ $editing ? '' : 'autofocus' }}
+                                        class="form-control text-to-upper @error('customer_name') is-invalid @enderror"
+                                        placeholder="Customer name" value="{{ $val('customer_name') }}">
+                                    @error('customer_name')
+                                        <p class="invalid-feedback">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="phone">Phone</label>
+                                    <input type="text" name="phone" id="phone" inputmode="numeric"
+                                        class="form-control only-number @error('phone') is-invalid @enderror"
+                                        placeholder="Mobile number" value="{{ $val('phone') }}">
+                                    @error('phone')
+                                        <p class="invalid-feedback">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+                            <!-- <div class="col-md-12">
+                                <div class="mb-3">
+                                    <label for="address">Address</label>
+                                    <textarea name="address" id="address" rows="2" class="form-control text-to-upper"
+                                        placeholder="Address (optional)">{{ $val('address') }}</textarea>
+                                </div>
+                            </div> -->
                         </div>
                     </div>
                 </div>
