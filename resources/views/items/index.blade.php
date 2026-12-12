@@ -138,10 +138,31 @@
                 </form>
             </div>
 
+            {{-- Bulk actions: checkboxes below belong to this form via form="pp-bulk-form" --}}
+            <form action="{{ route('items.bulk') }}" method="post" id="pp-bulk-form">
+                @csrf
+                <input type="hidden" name="action" value="{{ $showDeleted ? 'restore' : 'delete' }}">
+            </form>
+            <div class="pp-bulk-bar d-none align-items-center px-3 py-2 border-bottom" style="gap:.75rem;background:var(--pp-primary-50, #f1f5ff)">
+                <strong><span class="pp-bulk-count">0</span> selected</strong>
+                @if ($showDeleted)
+                    <button type="button" class="btn btn-sm btn-success pp-bulk-go">
+                        <i class="fas fa-undo mr-1"></i> Restore selected
+                    </button>
+                @else
+                    <button type="button" class="btn btn-sm btn-danger pp-bulk-go">
+                        <i class="fas fa-trash mr-1"></i> Delete selected
+                    </button>
+                @endif
+                <button type="button" class="btn btn-sm btn-link text-muted pp-bulk-clear">Clear</button>
+            </div>
+
             <div class="card-body table-responsive p-0">
                 <table class="table table-hover text-nowrap pp-report-table">
                     <thead>
                         <tr>
+                            <th width="36"><input type="checkbox" class="pp-bulk-all" title="Select all on this page"
+                                    {{ $items->isEmpty() ? 'disabled' : '' }}></th>
                             <th width="50">#</th>
                             <th>{!! $sortLink('name', 'Item') !!}</th>
                             <th class="text-right">{!! $sortLink('rate', 'Default rate') !!}</th>
@@ -160,6 +181,8 @@
                                 $last = $item->last_ordered ? \Carbon\Carbon::parse($item->last_ordered) : null;
                             @endphp
                             <tr class="{{ !$showDeleted && $item->status != 1 ? 'pp-row-muted' : '' }}">
+                                <td><input type="checkbox" name="ids[]" value="{{ $item->id }}" form="pp-bulk-form"
+                                        class="pp-bulk-one" data-orders="{{ (int) $item->orders_count }}"></td>
                                 <td class="text-muted">{{ $items->firstItem() + $loop->index }}</td>
                                 <td>
                                     @if ($item->orders_count)
@@ -246,7 +269,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="text-center text-muted py-4">
+                                <td colspan="10" class="text-center text-muted py-4">
                                     @if ($filtersOn)
                                         No items match these filters.
                                     @elseif ($showDeleted)
@@ -274,6 +297,58 @@
 
 @section('script')
     <script>
+        (function() {
+            var restoring = {{ $showDeleted ? 'true' : 'false' }};
+            var $all = $('.pp-bulk-all'),
+                $bar = $('.pp-bulk-bar');
+
+            function checked() {
+                return $('.pp-bulk-one:checked');
+            }
+
+            function sync() {
+                var n = checked().length,
+                    total = $('.pp-bulk-one').length;
+                $bar.toggleClass('d-none', n === 0).toggleClass('d-flex', n > 0);
+                $bar.find('.pp-bulk-count').text(n);
+                $all.prop('checked', n > 0 && n === total).prop('indeterminate', n > 0 && n < total);
+                $('.pp-bulk-one').each(function() {
+                    $(this).closest('tr').toggleClass('table-active', this.checked);
+                });
+            }
+
+            $all.on('change', function() {
+                $('.pp-bulk-one').prop('checked', this.checked);
+                sync();
+            });
+            $(document).on('change', '.pp-bulk-one', sync);
+            $bar.on('click', '.pp-bulk-clear', function() {
+                $('.pp-bulk-one').prop('checked', false);
+                sync();
+            });
+
+            $bar.on('click', '.pp-bulk-go', function() {
+                var $c = checked(),
+                    n = $c.length;
+                if (!n) return;
+                var msg;
+                if (restoring) {
+                    msg = 'Restore ' + n + ' item(s)? They will show in new orders again (if active).';
+                } else {
+                    var onOrders = $c.filter(function() {
+                        return $(this).data('orders') > 0;
+                    }).length;
+                    msg = 'Delete ' + n + ' item(s)? They will be hidden from the list and from new orders, and can be restored later from Deleted items.' +
+                        (onOrders ? '\n\n' + onOrders + ' of them are on past orders; those orders will still show them as saved.' : '');
+                }
+                if (!confirm(msg)) return;
+                $(this).prop('disabled', true);
+                $('#pp-bulk-form').trigger('submit');
+            });
+
+            sync();
+        })();
+
         function deleteItem(id, orders) {
             var msg = 'Delete this item? It will be hidden from the list and from new orders, and can be restored later from Deleted items.' +
                 (orders > 0 ? '\n\nIt is on ' + orders + ' order(s); those orders will still show it as saved.' : '');

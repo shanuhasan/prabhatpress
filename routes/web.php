@@ -91,7 +91,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/items/store', [ItemController::class, 'store'])->name('items.store');
     Route::post('/items/quick-store', [ItemController::class, 'quickStore'])->name('items.quickStore');
     Route::post('/items/import-from-orders', [ItemController::class, 'importFromOrders'])->name('items.import');
-    Route::get('/items/{id}/edit', [ItemController::class, 'edit'])->name('items.edit');
+    Route::post('/items/bulk', [ItemController::class, 'bulk'])->name('items.bulk');
+    Route::get('/items/{id}/edit',[ItemController::class, 'edit'])->name('items.edit');
     Route::post('/items/{id}', [ItemController::class, 'update'])->name('items.update');
     Route::delete('/items/{id}', [ItemController::class, 'destroy'])->name('items.delete');
     Route::post('/items/{id}/restore', [ItemController::class, 'restore'])->name('items.restore');

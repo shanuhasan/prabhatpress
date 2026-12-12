@@ -327,6 +327,44 @@ class ItemController extends Controller
         return response()->json(['status' => true, 'message' => 'Item deleted successfully.']);
     }
 
+    /** Delete or restore the ticked items from the list. Same soft delete as destroy(). */
+    public function bulk(Request $request)
+    {
+        $action = $request->input('action');
+        $ids = array_filter(array_map('intval', (array) $request->input('ids', [])));
+        $back = $action === 'restore' ? redirect()->route('items.index', ['view' => 'deleted']) : redirect()->back();
+
+        if (!in_array($action, ['delete', 'restore'], true) || empty($ids)) {
+            return $back->with('error', 'Select at least one item first.');
+        }
+
+        if ($action === 'delete') {
+            $count = DB::transaction(function () use ($ids) {
+                $items = Item::whereIn('id', $ids)->get();
+                foreach ($items as $item) {
+                    $item->deleted_by = Auth::id();
+                    $item->save();
+                    $item->delete();
+                }
+                return $items->count();
+            });
+
+            return $back->with('success', "{$count} " . \Illuminate\Support\Str::plural('item', $count) .
+                ' deleted. Old orders still show them as saved; you can restore them from Deleted items.');
+        }
+
+        $count = DB::transaction(function () use ($ids) {
+            $items = Item::onlyTrashed()->whereIn('id', $ids)->get();
+            foreach ($items as $item) {
+                $item->restore();
+                $item->update(['deleted_by' => null]);
+            }
+            return $items->count();
+        });
+
+        return $back->with('success', "{$count} " . \Illuminate\Support\Str::plural('item', $count) . ' restored.');
+    }
+
     public function restore($id, Request $request)
     {
         $item = Item::onlyTrashed()->find($id);
