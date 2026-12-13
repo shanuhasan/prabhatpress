@@ -54,7 +54,7 @@
                     </div>
                     <div class="card-body pb-1">
                         <div class="row">
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="order_no">Order no. <span class="text-danger">*</span></label>
                                     @if ($editing)
@@ -70,7 +70,7 @@
                                     @endif
                                 </div>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="delivery_at">Delivery date</label>
                                     <input type="text" name="delivery_at" id="delivery_at" autocomplete="off"
@@ -85,21 +85,6 @@
                                                 data-date="{{ now()->addDays($days)->format('Y-m-d') }}">{{ $label }}</button>
                                         @endforeach
                                     </div>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="status">Status <span class="text-danger">*</span></label>
-                                    <select name="status" id="status"
-                                        class="form-control @error('status') is-invalid @enderror">
-                                        @foreach (statusList() as $key => $label)
-                                            <option value="{{ $key }}" {{ $status === $key ? 'selected' : '' }}>
-                                                {{ $label }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('status')
-                                        <p class="invalid-feedback">{{ $message }}</p>
-                                    @enderror
                                 </div>
                             </div>
                         </div>
@@ -163,20 +148,11 @@
                         <span class="pp-stat-icon" style="background:var(--pp-success-50);color:var(--pp-success)"><i
                                 class="fas fa-rupee-sign"></i></span>
                         <div>
-                            <h3>{{ $editing ? 'Discount & payment' : 'Discount & advance' }}</h3>
+                            <h3>Status &amp; payment</h3>
                             <small>{{ $editing ? 'Leave amount empty if nothing was received now' : 'Leave advance empty if nothing was paid' }}</small>
                         </div>
                     </div>
                     <div class="pp-panel-body">
-                        <div class="mb-3">
-                            <label for="discount">Discount</label>
-                            <input type="number" min="0" step="0.01" name="discount" id="discount"
-                                class="form-control discount @error('discount') is-invalid @enderror"
-                                placeholder="0" value="{{ $discount }}">
-                            @error('discount')
-                                <p class="invalid-feedback">{{ $message }}</p>
-                            @enderror
-                        </div>
                         <div class="mb-3">
                             <label for="advance_amount">{{ $editing ? 'Payment received now' : 'Advance' }}</label>
                             <input type="number" min="0" step="0.01" name="advance_amount" id="advance_amount"
@@ -189,6 +165,15 @@
                                 <button type="button" class="btn btn-link btn-sm p-0 mt-1" id="pp-pay-full">Fill
                                     full balance</button>
                             @endif
+                        </div>
+                        <div class="mb-3">
+                            <label for="discount">Discount</label>
+                            <input type="number" min="0" step="0.01" name="discount" id="discount"
+                                class="form-control discount @error('discount') is-invalid @enderror"
+                                placeholder="0" value="{{ $discount }}">
+                            @error('discount')
+                                <p class="invalid-feedback">{{ $message }}</p>
+                            @enderror
                         </div>
                         <div class="mb-3">
                             <label class="d-block">Payment method <span class="text-danger">*</span></label>
@@ -205,7 +190,7 @@
                                 <p class="text-danger small mt-1">{{ $message }}</p>
                             @enderror
                         </div>
-                        <div class="mb-1 inAccount">
+                        <div class="mb-3 inAccount">
                             <label for="in_account">Account <span class="text-danger">*</span></label>
                             <select name="in_account" id="in_account"
                                 class="form-control @error('in_account') is-invalid @enderror">
@@ -216,6 +201,19 @@
                                 @endforeach
                             </select>
                             @error('in_account')
+                                <p class="invalid-feedback">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="mb-1">
+                            <label for="status">Status <span class="text-danger">*</span></label>
+                            <select name="status" id="status"
+                                class="form-control @error('status') is-invalid @enderror">
+                                @foreach (statusList() as $key => $label)
+                                    <option value="{{ $key }}" {{ $status === $key ? 'selected' : '' }}>
+                                        {{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @error('status')
                                 <p class="invalid-feedback">{{ $message }}</p>
                             @enderror
                         </div>
